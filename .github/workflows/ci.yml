@@ -71,6 +71,7 @@ jobs:
     needs: web
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -79,6 +80,10 @@ jobs:
     steps:
       # Repository Settings → Pages → Source: GitHub Actions is required once.
       - uses: actions/configure-pages@v5
+      - name: Confirm exact main still current before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
       - id: deploy
         uses: actions/deploy-pages@v4
 

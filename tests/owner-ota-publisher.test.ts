@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {generateKeyPairSync,createHash} from 'node:crypto';
-import {zipWeb,bundleFixture} from '../scripts/prepare-ota-fixtures.mjs';
+import {zipWeb,bundleFixture,readWeb} from '../scripts/prepare-ota-fixtures.mjs';
 import {parseManifest,publicKeys,ownerKeys,assertAPK} from '../scripts/publish-ota.mjs';
 const rsa=generateKeyPairSync('rsa',{modulusLength:2048});
 const ec=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -22,3 +23,5 @@ test('owner APK manifest checks exact OTA anchor and persistent certificate',()=
  const m={name:'PhotoLayra',version:'1.4.0',versionCode:5,tag,commit,applicationId:'dev.osmanjimenez.lumaplexa',channel:'beta-debug',certificateSha256:cert,signedWith:'owner-managed persistent Android beta certificate',apk:{file:'PhotoLayra-1.4.0-debug.apk',url:'https://github.com/OsmanJimenez/PhotoLayra/releases/download/'+tag+'/PhotoLayra-1.4.0-debug.apk',bytes:1024,sha256:'c'.repeat(64)},webLiveUpdate:{enabled:true,channel:'sideload',protocol:1,dataSchema:2,rsaPublicSha256:p.rsaHash,manifestPublicSha256:p.ecHash}};
  assert.doesNotThrow(()=>assertAPK(m,p,tag,cert));assert.throws(()=>assertAPK({...m,webLiveUpdate:{...m.webLiveUpdate,enabled:false}},p,tag,cert));assert.throws(()=>assertAPK(m,p,tag,'d'.repeat(64)));
 });
+
+test('Production web root excludes pointer and rejects fixture marker',()=>{const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ota-root-'));try{fs.mkdirSync(path.join(tmp,'updates'));fs.writeFileSync(path.join(tmp,'updates/manifest.json'),'old');fs.writeFileSync(path.join(tmp,'index.html'),'<html><head><base href="/"></head><body><lm-root></lm-root></body></html>');const web=readWeb(tmp,{fixture:false});assert(!web.has('updates/manifest.json'));assert(!web.get('index.html').includes('photolayra-ota-fixture'));fs.writeFileSync(path.join(tmp,'index.html'),'<html><head><base href="/"><meta name="photolayra-ota-fixture"></head><body><lm-root></lm-root></body></html>');assert.throws(()=>readWeb(tmp,{fixture:false}));}finally{fs.rmSync(tmp,{recursive:true,force:true})}});

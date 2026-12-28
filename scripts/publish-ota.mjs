@@ -133,6 +133,7 @@ function publish(temp){
  // No clobber: existing tag/release causes GH release create to fail; verify absence first.
  assert(!git('ls-remote','origin','refs/tags/'+tag),'Immutable tag already exists');
  gh('release','create',tag,'--repo',REPO,'--target',commit,'--prerelease','--latest=false','--title','PhotoLayra signed OTA r'+revision,'--notes','Owner-signed sideload web bundle; no APK or native update.',path.join(out,asset),path.join(out,'manifest.json'));
+ assert(api('git/ref/tags/'+tag).object.sha===commit,'Released tag differs from exact main commit');
  const downloaded=get(m.url,path.join(temp,'verified.zip.enc'),10485760),pubManifest=get(pub(tag,'manifest.json'),path.join(temp,'verified.json'),32768);
  assert(downloaded.equals(generated.bytes)&&pubManifest.equals(envelope),'Public release not exact');
  assert(main()===commit&&currentPointer()===old.old,'Main/pointer changed before publication');
@@ -149,11 +150,11 @@ function materialize(temp,dir){
  assert(process.env.GITHUB_REPOSITORY===REPO&&process.env.GITHUB_REF==='refs/heads/main'&&main()===process.env.GITHUB_SHA,'Only exact main Pages can materialize');
  assert(!fs.existsSync(path.join(dir,'updates','manifest.json')),'Unexpected baked publication manifest');
  if(!currentPointer())return;
- const ptr=pointer(publicKeys(),temp);
+ const ptr=pointer(publicKeys(),temp,{allowExpired:true});
  assert(main()===process.env.GITHUB_SHA,'Main moved');
  fs.mkdirSync(path.join(dir,'updates'),{recursive:true});fs.writeFileSync(path.join(dir,'updates','manifest.json'),ptr.b,{flag:'wx'});
 }
-function verifyLive(temp){const ptr=pointer(publicKeys(),temp);assert(ptr.m,'Missing published pointer');const live=get(PUBLIC,path.join(temp,'live.json'),32768);assert(live.equals(ptr.b),'Pages manifest not exact pointer');console.log('Public Pages manifest verified revision '+ptr.m.revision)}
+function verifyLive(temp){const ptr=pointer(publicKeys(),temp,{allowExpired:true});assert(ptr.m,'Missing published pointer');const live=get(PUBLIC,path.join(temp,'live.json'),32768);assert(live.equals(ptr.b),'Pages manifest not exact pointer');console.log('Public Pages manifest verified revision '+ptr.m.revision)}
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'photolayra-ota-'));
  try{const cmd=process.argv[2];if(cmd==='publish')publish(temp);else if(cmd==='materialize')materialize(temp,process.argv[3]);else if(cmd==='verify-live')verifyLive(temp);else throw Error('Unknown command')}
