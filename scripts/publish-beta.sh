@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "${PUBLISH_APK:-false}" == true ]] || { echo 'Refusing release: explicit publish opt-in required.' >&2; exit 1; }
-if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs/heads/main ]]; then trigger='manual-flag'
-elif [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/build/android ]]; then trigger='build/android'
-else echo 'Refusing release: only explicit flag on main or dedicated build/android branch.' >&2; exit 1; fi
+[[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REF:-}" == refs/heads/main ]] || { echo 'Refusing release: explicit manual publish flag on main required; branch pushes are QA-only.' >&2; exit 1; }
 repo="${GITHUB_REPOSITORY:?}"; sha="${GITHUB_SHA:?}"
 [[ "$repo" == OsmanJimenez/PhotoLayra ]]
 [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" == "$sha" ]] || { echo 'Main moved; rerun on current commit. No release published.' >&2; exit 1; }
@@ -26,7 +24,7 @@ import fs from 'node:fs';import crypto from 'node:crypto';
 const {PHOTO_VERSION:version,PHOTO_TAG:tag,PHOTO_APK:apk,PHOTO_COMMIT:commit,GITHUB_REPOSITORY:repo}=process.env;
 const dir='release-output/',web=JSON.parse(fs.readFileSync(dir+'store-manifest.json'));if(web.commit!==commit||web.version!==version)throw Error('Web mirror version/commit mismatch');
 const owner=JSON.parse(fs.readFileSync('release-input/apk/photolayra-owner-signing.json'));const bytes=fs.readFileSync(dir+apk),root='https://github.com/'+repo+'/releases/download/'+tag+'/';
-const manifest={name:'PhotoLayra',version,tag,commit,channel:'beta-debug',applicationId:'dev.osmanjimenez.lumaplexa',versionCode:owner.versionCode,certificateSha256:owner.certificateSha256,signedWith:'owner-managed persistent Android beta certificate; debug build for sideload testing, not Play production; migration from ephemeral debug may require uninstall',apk:{file:apk,url:root+apk,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')},webMirror:{...web,url:root+web.asset}};
+const manifest={name:'PhotoLayra',version,tag,commit,channel:'beta-debug',applicationId:'dev.osmanjimenez.lumaplexa',versionCode:owner.versionCode,certificateSha256:owner.certificateSha256,webLiveUpdate:owner.webLiveUpdate,signedWith:'owner-managed persistent Android beta certificate; debug build for sideload testing, not Play production; migration from ephemeral debug may require uninstall',apk:{file:apk,url:root+apk,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')},webMirror:{...web,url:root+web.asset}};
 fs.writeFileSync(dir+'apk-manifest.json',JSON.stringify(manifest,null,2)+'\n');
 JS
 cat > release-output/notes.md <<NOTES
@@ -37,9 +35,6 @@ APK beta debug firmado por el certificado Android persistente del propietario. V
 El ZIP de web Store está construido para /apps/lumaplexa/; los metadatos y SHA-256 permiten a Store verificar y fijar esta versión sin mudar IndexedDB. No contiene datos de usuarios.
 NOTES
 [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" == "$sha" ]] || { echo 'Main moved after build. No release published.' >&2; exit 1; }
-if [[ "$trigger" == 'build/android' ]]; then
-  [[ "$(gh api "repos/$repo/git/ref/heads/build/android" --jq .object.sha)" == "$sha" ]] || { echo 'Build branch moved. No release published.' >&2; exit 1; }
-fi
 gh release create "$tag" --repo "$repo" --target "$sha" --prerelease --latest=false --title "PhotoLayra $version beta ($short)" --notes-file release-output/notes.md release-output/"$apk" release-output/"$apk".sha256 release-output/apk-manifest.json release-output/PhotoLayra-store.zip release-output/PhotoLayra-store.zip.sha256 release-output/store-manifest.json
 # Verify real public unauthenticated HTTPS downloads and exact checksums before declaring reusable.
 url="https://github.com/$repo/releases/download/$tag"

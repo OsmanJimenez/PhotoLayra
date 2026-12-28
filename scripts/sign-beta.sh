@@ -60,13 +60,15 @@ export OWNER_SIGNING_FINGERPRINT="$expected"
 node --input-type=module <<'JS'
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {inspectOtaApk} from './scripts/ota-apk-evidence.mjs';
 const apk='android/app/build/outputs/apk/debug/app-debug.apk';
 const bytes=fs.readFileSync(apk);
 const version=JSON.parse(fs.readFileSync('package.json','utf8')).version;
 const buildGradle=fs.readFileSync('android/app/build.gradle','utf8');
 const versionCode=Number(buildGradle.match(/^\s*versionCode\s+(\d+)/m)?.[1]);
 if (!Number.isSafeInteger(versionCode)||versionCode<5) throw Error('Stable beta must have native versionCode >=5');
-const manifest={applicationId:'dev.osmanjimenez.lumaplexa',version,versionCode,channel:process.env.PHOTOLAYRA_QA_FIXTURE==='true'?'qa-fixture-not-publishable':'beta-owner-signed-debug',commit:process.env.GITHUB_SHA,certificateSha256:process.env.OWNER_SIGNING_FINGERPRINT,bytes:bytes.length,apkSha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+const webLiveUpdate=inspectOtaApk(apk);
+const manifest={webLiveUpdate,applicationId:'dev.osmanjimenez.lumaplexa',version,versionCode,channel:process.env.PHOTOLAYRA_QA_FIXTURE==='true'?'qa-fixture-not-publishable':'beta-owner-signed-debug',commit:process.env.GITHUB_SHA,certificateSha256:process.env.OWNER_SIGNING_FINGERPRINT,bytes:bytes.length,apkSha256:crypto.createHash('sha256').update(bytes).digest('hex')};
 if(!/^[a-f0-9]{40}$/.test(manifest.commit??''))throw Error('Missing exact commit');
 fs.writeFileSync('android/app/build/outputs/apk/debug/photolayra-owner-signing.json',JSON.stringify(manifest,null,2)+'\n',{mode:0o600});
 console.log('Owner certificate SHA-256:',manifest.certificateSha256,'APK SHA-256:',manifest.apkSha256,'native versionCode:',versionCode);

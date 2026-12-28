@@ -1,0 +1,5 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {otaWebVersion,mayUnlockAfterActivationFailure} from '../src/app/core/ota-lifecycle.ts';
+test('web label follows current bundle, not native version or pending offer',()=>{assert.equal(otaWebVersion('1.4.1+ota.1'),'1.4.1');assert.equal(otaWebVersion('builtin'),null);assert.equal(otaWebVersion('https://evil'),null);assert.equal(otaWebVersion(null),null);});
+test('uncertain native activation keeps edits locked until a clear local status',()=>{assert.equal(mayUnlockAfterActivationFailure(false,null),true);assert.equal(mayUnlockAfterActivationFailure(true,null),false);assert.equal(mayUnlockAfterActivationFailure(true,{enabled:false,pending:false}),false);assert.equal(mayUnlockAfterActivationFailure(true,{enabled:true,pending:true}),false);assert.equal(mayUnlockAfterActivationFailure(true,{enabled:true,pending:true,activationRequested:true}),false);assert.equal(mayUnlockAfterActivationFailure(true,{enabled:true,pending:true,activationRequested:false}),true);assert.equal(mayUnlockAfterActivationFailure(true,{enabled:true,pending:false}),true);});

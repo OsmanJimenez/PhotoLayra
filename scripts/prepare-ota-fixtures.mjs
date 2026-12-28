@@ -34,12 +34,13 @@ function webName(name) {
     throw new Error('Unexpected fixture web asset extension: '+name);
   }
 }
-function readWeb(dir) {
+function readWeb(dir, {fixture=true}={}) {
   const out = new Map();
   const visit = (current, prefix='') => {
     for (const item of fs.readdirSync(current,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
       if (item.isSymbolicLink()) throw new Error('No symlink in fixture web root');
       const name = prefix+item.name, target = path.join(current,item.name);
+      if (!fixture && name==='updates/manifest.json') continue;
       if (item.isDirectory()) visit(target,name+'/');
       else {
         if (!item.isFile()) throw new Error('Invalid filesystem entry');
@@ -57,7 +58,8 @@ function readWeb(dir) {
   if (!/<base\b[^>]*href=["']\/["']/i.test(html) || !/<lm-root>/i.test(html) || !/<\/head>/i.test(html)) {
     throw new Error('Fixture good bundle must be actual root-base PhotoLayra app');
   }
-  out.set('index.html',Buffer.from(html.replace(/<\/head>/i,'<meta name="photolayra-ota-fixture" content="good"></head>'),'utf8'));
+  if (/photolayra-ota-fixture/i.test(html)) throw new Error('Fixture marker in input web root');
+  if (fixture) out.set('index.html',Buffer.from(html.replace(/<\/head>/i,'<meta name="photolayra-ota-fixture" content="good"></head>'),'utf8'));
   return out;
 }
 function zipWeb(files) {
@@ -93,7 +95,7 @@ function zipWeb(files) {
   if (zip.length+16>MAX_ZIP) throw new Error('Fixture compressed size too large');
   return zip;
 }
-function bundleFixture(zip, version, revision, commit, rsa, ec, now) {
+function bundleFixture(zip, version, revision, commit, rsa, ec, now, validitySeconds=86400) {
   const session=randomBytes(16), iv=randomBytes(16);
   const cipher=createCipheriv('aes-128-cbc',session,iv);
   const bytes=Buffer.concat([cipher.update(zip),cipher.final()]);
@@ -105,7 +107,7 @@ function bundleFixture(zip, version, revision, commit, rsa, ec, now) {
   const payload=Buffer.from(JSON.stringify({
     protocol:1, applicationId:APP_ID, channel:'sideload', dataSchema:2, revision,
     version, commit, nativeMin:NATIVE, nativeMax:NATIVE,
-    issuedAt:now-10, expiresAt:now+86400, bytes:bytes.length,
+    issuedAt:now-10, expiresAt:now-10+validitySeconds, bytes:bytes.length,
     sha256:encryptedSha.toString('hex'), plainSha256:plainSha.toString('hex'), checksumV4,
     sessionKey, url:RELEASE+'/'+tag+'/PhotoLayra-ota-'+version+'-r'+revision+'.zip.enc',
   }),'utf8');
