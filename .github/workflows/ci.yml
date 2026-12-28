@@ -54,6 +54,13 @@ jobs:
             ${{ runner.temp }}/photolayra-output/store-manifest.json
           if-no-files-found: error
           retention-days: 14
+      - name: Materialize verified immutable OTA pointer (if configured)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
+          PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-ota.mjs materialize "$RUNNER_TEMP/photolayra-output/pages"
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

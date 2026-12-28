@@ -1,0 +1,101 @@
+name: PhotoLayra · Owner signed OTA
+on:
+  workflow_dispatch:
+    inputs:
+      publish_ota:
+        description: Explicit opt-in to publish signed sideload web OTA
+        type: boolean
+        default: false
+        required: true
+      version:
+        description: OTA bundle semantic version
+        type: string
+        required: true
+      revision:
+        description: Monotonically increasing OTA revision
+        type: string
+        required: true
+      native_release_tag:
+        description: Verified owner-signed OTA-enabled APK release tag
+        type: string
+        required: true
+      qa_run_id:
+        description: Successful exact-tree PR CI run including AOSP OTA fixture
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: photolayra-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.publish_ota == true
+    environment: photolayra-ota-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - run: bash scripts/install-android-ci.sh
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm test
+      - name: Build native-root web bundle
+        run: npm run build -- --base-href /
+      - name: Verify owner APK, exact AOSP CI and publish immutable OTA then CAS pointer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_OTA: 'true'
+          PHOTOLAYRA_OWNER_OTA_ENABLED: ${{ vars.PHOTOLAYRA_OWNER_OTA_ENABLED }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
+          PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
+          PHOTOLAYRA_OTA_RSA_PRIVATE_KEY: ${{ secrets.PHOTOLAYRA_OTA_RSA_PRIVATE_KEY }}
+          PHOTOLAYRA_OTA_MANIFEST_PRIVATE_KEY: ${{ secrets.PHOTOLAYRA_OTA_MANIFEST_PRIVATE_KEY }}
+          OTA_VERSION: ${{ inputs.version }}
+          OTA_REVISION: ${{ inputs.revision }}
+          OTA_NATIVE_TAG: ${{ inputs.native_release_tag }}
+          OTA_QA_RUN: ${{ inputs.qa_run_id }}
+        run: node scripts/publish-ota.mjs publish
+      - name: Build and materialize current Pages from exact signed pointer
+        env:
+          PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
+          PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
+        run: |
+          bash scripts/build-web-targets.sh
+          node scripts/publish-ota.mjs materialize "$RUNNER_TEMP/photolayra-output/pages"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/photolayra-output/pages
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/main' && inputs.publish_ota == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+      - name: Verify fixed public Pages manifest against signed pointer and assets
+        env:
+          PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
+          PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
+        run: node scripts/publish-ota.mjs verify-live
