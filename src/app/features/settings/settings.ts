@@ -3,6 +3,7 @@ import { AtralumeButton } from '@osmanjimenez/atralume/button';
 import { Store } from '../../core/store';
 import { Icon } from '../../shared/icon';
 import type { Settings as SettingsModel } from '../../core/db';
+import metadata from '../../../../app-factory.json';
 
 @Component({
   selector: 'lm-settings',
@@ -62,7 +63,7 @@ import type { Settings as SettingsModel } from '../../core/db';
             <div><span>03</span><p><strong>Guarda.</strong> Exporta PNG para mantener transparencia o JPEG para compartir una imagen más ligera.</p></div>
           </div>
         </section>
-        <footer><img src="icon.svg" alt="" width="32" height="32"/><span>PhotoLayra <small>1.3.0</small></span></footer>
+        <footer><img src="icon.svg" alt="" width="32" height="32"/><span>PhotoLayra <small>{{version}}</small></span></footer>
       }
     </div>
   `,
@@ -94,6 +95,7 @@ import type { Settings as SettingsModel } from '../../core/db';
 })
 export class Settings {
   readonly store=inject(Store);
+  readonly version=metadata.version;
   readonly themes=[{value:'system',label:'Sistema'},{value:'light',label:'Claro'},{value:'dark',label:'Oscuro'}] as const;
   readonly quality=computed(()=>Math.round(this.store.settings().jpegQuality*100));
   setTheme(theme:SettingsModel['theme']):void{void this.store.saveSettings({theme});}
