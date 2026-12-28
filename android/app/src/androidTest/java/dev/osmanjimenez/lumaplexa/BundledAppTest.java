@@ -97,7 +97,7 @@ public class BundledAppTest {
     @Test public void localCompositionAndBack() throws Exception {
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         assertEquals("dev.osmanjimenez.lumaplexa",context.getPackageName());
-        assertEquals(PackageManager.PERMISSION_DENIED,context.checkSelfPermission(Manifest.permission.INTERNET));
+        assertEquals(BuildConfig.PHOTOLAYRA_OTA_ENABLED?PackageManager.PERMISSION_GRANTED:PackageManager.PERMISSION_DENIED,context.checkSelfPermission(Manifest.permission.INTERNET));
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitFor(scenario,"location.origin==='https://localhost' && document.title==='PhotoLayra' && !!document.querySelector('lm-gallery h1')");
             eval(scenario,"window.__lmQaEvents=[];window.__lmQaErrors=[];for(const e of ['pointerdown','click'])document.addEventListener(e,x=>window.__lmQaEvents.push([e,x.target?.tagName,x.target?.textContent?.slice(0,80),x.clientX,x.clientY]),true);window.addEventListener('error',e=>window.__lmQaErrors.push(e.message));window.addEventListener('unhandledrejection',e=>window.__lmQaErrors.push(String(e.reason)));");

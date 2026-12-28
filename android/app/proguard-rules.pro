@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# OTA registration intentionally uses reflection so offline builds contain no updater class.
+-keep class dev.osmanjimenez.lumaplexa.ota.PhotoLayraOtaPlugin { *; }

@@ -29,8 +29,12 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck && npm test
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
       - name: Verify OTA hardening source and signing scripts (not runtime activation)
-        run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh scripts/test-owner-signing-fixture.sh && bash scripts/test-capgo-hardening.sh
+        run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh scripts/test-owner-signing-fixture.sh scripts/test-capgo-local-policy.sh && bash scripts/test-capgo-hardening.sh && bash scripts/test-capgo-local-policy.sh
       - name: Install Chromium for real browser QA
         run: npx playwright-core install chromium --with-deps
       - name: Run editor and persistence E2E
@@ -108,10 +112,62 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+  ota-fixture:
+    # All trust keys and encrypted bundle fixtures are ephemeral PR-only; never upload the APK.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Install Android SDK from official archive
+        run: bash scripts/install-android-ci.sh
+      - run: npm ci --no-audit --no-fund
+      - name: Build native-root web assets
+        run: npm run build
+      - name: Generate two disposable encrypted signed fixture bundles and immutable test public anchors
+        run: node scripts/prepare-ota-fixtures.mjs
+      - name: Apply pinned Capgo local-only installer and size policy
+        run: node scripts/patch-capgo-local.mjs
+      - name: Sync isolated OTA fixture native variant
+        run: npx cap sync android
+      - name: Assemble and inspect fixture APK and instrumentation
+        run: bash scripts/verify-android-ci.sh
+      - name: Re-sign disposable QA APKs and reject publication metadata
+        run: bash scripts/test-owner-signing-fixture.sh
+      - name: Real AOSP OTA download, validation, activation, rollback and migration (mandatory)
+        run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photolayra-ota-qa-logs
+          path: |
+            ${{ runner.temp }}/lumaplexa-emulator.log
+            ${{ runner.temp }}/lumaplexa-instrumentation.log
+            ${{ runner.temp }}/lumaplexa-logcat.log
+            ${{ runner.temp }}/lumaplexa-native-failure.png
+          retention-days: 3
+          if-no-files-found: ignore
+
   android-owner-beta:
     # Protected owner-signing environment: never available to pull_request jobs.
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
     environment: photolayra-signing
+    env:
+      PHOTOLAYRA_OTA_ENABLED: ${{ vars.PHOTOLAYRA_OWNER_OTA_ENABLED || 'false' }}
+      PHOTOLAYRA_OTA_CHANNEL: sideload
+      PHOTOLAYRA_OTA_FIXTURE: 'false'
+      PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
+      PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -135,6 +191,9 @@ jobs:
       - name: Install Android SDK from official archive
         run: bash scripts/install-android-ci.sh
       - run: npm ci --no-audit --no-fund
+      - name: Apply audited local-only updater only for explicitly enabled sideload variant
+        if: env.PHOTOLAYRA_OTA_ENABLED == 'true'
+        run: node scripts/patch-capgo-local.mjs
       - run: npm run typecheck && npm test && npm run android:sync
       - name: Assemble and inspect internal debug APK and instrumentation
         run: bash scripts/verify-android-ci.sh
