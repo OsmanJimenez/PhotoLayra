@@ -2,7 +2,7 @@ name: PhotoLayra · Web, Android QA y beta
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, build/android]
   workflow_dispatch:
     inputs:
       publish_apk:
@@ -71,8 +71,8 @@ jobs:
 
   android:
     # PR runs a private debug build for instrumentation; never uploads a public APK.
-    # Outside PRs an APK is built only with the explicit boolean dispatch flag.
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true)
+    # Outside PRs an APK requires explicit boolean dispatch flag or dedicated build/android push.
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -105,7 +105,7 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true
+        if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
         with:
           name: photolayra-beta-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -113,8 +113,8 @@ jobs:
           retention-days: 3
 
   publish-beta:
-    # No release on push or PR. Explicit opt-in, main exact commit, both QA jobs green.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true
+    # No release on main push or PR. Explicit opt-in via dedicated build/android push or manual main flag, same exact main commit, both QA green.
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
     needs: [web, android]
     runs-on: ubuntu-latest
     permissions:
