@@ -192,7 +192,11 @@
         }@else if(store.project()?.background===null){<p class="notice">PNG conservará las zonas transparentes de tu composición.</p>}
         <div class="backup"><h3>Guardar como proyecto editable</h3><p class="muted">Conserva todas las capas y las imágenes originales en un archivo para volver a editar o trasladar la composición.</p><button type="button" class="secondary full" [disabled]="store.busy()" (click)="backup()"><lm-icon name="folder"/> Exportar copia de proyecto</button></div>
       </div>
-    <div sheet-footer><button atrButton size="large" type="button" class="primary full" [loading]="store.busy()" [disabled]="!exportValid()||store.busy()" (click)="saveImage()"><lm-icon name="export"/> Exportar {{format()==='png'?'PNG':'JPEG'}}</button></div>
+    @if(nativeFiles){<p class="notice">Guarda en la galería (Android 10 o superior) o elige una ubicación del sistema. Compartir abre otra aplicación; no concede acceso general a tus fotos.</p>}
+    <div sheet-footer><div class="stack">
+      <button atrButton size="large" type="button" class="primary full" [loading]="store.busy()" [disabled]="!exportValid()||store.busy()" (click)="saveImage()"><lm-icon name="export"/> {{nativeFiles?'Guardar':'Exportar'}} {{format()==='png'?'PNG':'JPEG'}}</button>
+      @if(nativeFiles){<button type="button" class="secondary full" [disabled]="!exportValid()||store.busy()" (click)="saveImage('share')">Compartir imagen</button>}
+    </div></div>
     </lm-sheet>
   }
   @case('rename'){
