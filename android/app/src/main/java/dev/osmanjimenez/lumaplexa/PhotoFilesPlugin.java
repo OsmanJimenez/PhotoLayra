@@ -33,6 +33,13 @@ import java.util.concurrent.Executors;
 /** Access is limited to individual URIs selected explicitly by the user and app-owned cache. */
 @CapacitorPlugin(name = "PhotoFiles")
 public class PhotoFilesPlugin extends Plugin {
+    // Instrumentation-only observation of the real SAF document selected by Android.
+    // Never exposed to JavaScript; production builds cannot use this accessor.
+    private volatile Uri fixtureLastDocument;
+    Uri consumeFixtureDocument() {
+        if(!BuildConfig.PHOTOLAYRA_OTA_FIXTURE) throw new SecurityException("QA fixture disabled");
+        Uri result=fixtureLastDocument;fixtureLastDocument=null;return result;
+    }
     static final long MAX_IMPORT = 16L * 1024 * 1024;
     static final long MAX_EXPORT = 96L * 1024 * 1024;
     static final int CHUNK = 196608;
@@ -202,6 +209,7 @@ public class PhotoFilesPlugin extends Plugin {
         io.execute(() -> {
             try {
                 writeExport(getContext().getContentResolver(), cachedExport(call), dest);
+                if(BuildConfig.PHOTOLAYRA_OTA_FIXTURE)fixtureLastDocument=dest;
                 call.resolve(new JSObject().put("destination", "document").put("cancelled", false));
             } catch (Exception e) {
                 saveError(call, e);

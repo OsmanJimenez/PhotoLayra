@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { AtralumeButton } from '@osmanjimenez/atralume/button';
 import { Store } from '../../core/store';
+import { OtaService } from '../../core/ota';
 import { Icon } from '../../shared/icon';
 import type { Settings as SettingsModel } from '../../core/db';
 import metadata from '../../../../app-factory.json';
@@ -55,6 +56,25 @@ import metadata from '../../../../app-factory.json';
             <lm-icon name="folder"/><div><h3>Respalda tus proyectos</h3><p>Exporta un respaldo editable desde cada proyecto. Puedes importarlo desde la biblioteca en otro dispositivo. Borrar los datos de la aplicación o desinstalarla puede eliminar las composiciones locales.</p></div>
           </div>
         </section>
+        @if(ota.enabled()){
+          <section class="setting-section" aria-labelledby="updates-title">
+            <h2 id="updates-title">Actualizaciones</h2>
+            <div class="setting-card ota-card">
+              <p>Consulta nuevas versiones web de PhotoLayra. Necesitas Internet solo para verificar y descargar el paquete; tus fotos y proyectos permanecen en el dispositivo.</p>
+              <small class="help">Versión web {{version}} · Android {{ota.state()?.version || version}}</small>
+              @if(ota.state()?.pending){
+                <p>Hay una actualización verificada lista. Conserva un respaldo editable de tus proyectos y reinicia cuando termines de editar.</p>
+                <button atrButton class="primary" type="button" data-ota-activate [disabled]="!!ota.busy()" [loading]="ota.busy()==='activating'" (click)="ota.activate()">Reiniciar y actualizar</button>
+              }@else if(ota.update();as u){
+                <p>Disponible <strong>{{u.version}}</strong> · {{(u.bytes/1048576).toFixed(1)}} MB</p>
+                <button atrButton class="primary" type="button" data-ota-download [disabled]="!!ota.busy()" [loading]="ota.busy()==='downloading'" (click)="ota.download()">Descargar actualización</button>
+              }@else{
+                <button atrButton class="secondary" type="button" data-ota-check [disabled]="!!ota.busy()" [loading]="ota.busy()==='checking'" (click)="ota.check()">Buscar actualizaciones</button>
+              }
+              @if(ota.message()){<p class="help" role="status">{{ota.message()}}</p>}
+            </div>
+          </section>
+        }
         <section class="setting-section">
           <h2>Cómo funciona</h2>
           <div class="setting-card mini-guide">
@@ -95,6 +115,7 @@ import metadata from '../../../../app-factory.json';
 })
 export class Settings {
   readonly store=inject(Store);
+  readonly ota=inject(OtaService);
   readonly version=metadata.version;
   readonly themes=[{value:'system',label:'Sistema'},{value:'light',label:'Claro'},{value:'dark',label:'Oscuro'}] as const;
   readonly quality=computed(()=>Math.round(this.store.settings().jpegQuality*100));

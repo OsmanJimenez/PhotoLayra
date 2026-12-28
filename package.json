@@ -32,6 +32,7 @@
     "@capacitor/filesystem": "9.0.0",
     "@capacitor/haptics": "9.0.0",
     "@capacitor/share": "9.0.3",
+    "@capgo/capacitor-updater": "9.1.9",
     "@osmanjimenez/atralume": "0.2.5",
     "@taiga-ui/core": "5.38.0",
     "dexie": "4.4.7",
