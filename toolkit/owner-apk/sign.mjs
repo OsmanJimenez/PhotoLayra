@@ -1,0 +1,33 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {assert,assertDispatch,payloadProof,assertBytes,sha} from './contract.mjs';
+import {signPair} from './core.mjs';
+const env=process.env,p=assertDispatch(env);
+assert(process.argv.length===4,'Usage: node sign.mjs <candidate-dir> <output-dir>');
+const input=path.resolve(process.argv[2]),output=path.resolve(process.argv[3]);
+assert(input!==output&&!fs.existsSync(output),'Use fresh output directory');
+const regular=(name,max)=>{const q=path.join(input,name),st=fs.lstatSync(q);assert(st.isFile()&&!st.isSymbolicLink()&&st.size>0&&st.size<=max,'Invalid candidate input');return q};
+const proofFile=regular('approved-plan.json',65536),proofBytes=fs.readFileSync(proofFile);
+assert(sha(proofBytes)===env.OWNER_PLAN_SHA256,'Approved plan digest differs');
+const plan=JSON.parse(proofBytes);
+payloadProof(plan,env.OWNER_PLAN_SHA256,env.GITHUB_REPOSITORY,env.GITHUB_SHA);
+const app=regular('candidate.apk',100*1024*1024),test=regular('instrumentation.apk',100*1024*1024);
+assertBytes(fs.readFileSync(app),plan.app);assertBytes(fs.readFileSync(test),plan.instrumentation);
+const sdk=path.join(env.ANDROID_HOME||'/invalid','build-tools','36.0.0');
+const anchors={rsa:env.OWNER_OTA_RSA_PUBLIC_KEY||'',ec:env.OWNER_OTA_MANIFEST_PUBLIC_KEY||''};
+const password=env.ANDROID_KEYSTORE_PASSWORD,keyPassword=env.ANDROID_KEY_PASSWORD,alias=env.ANDROID_KEY_ALIAS,encoded=env.ANDROID_KEYSTORE_BASE64;
+assert(password&&keyPassword&&alias&&encoded&&encoded.length<2*1024*1024,'Missing protected signing credentials');
+const bytes=Buffer.from(encoded,'base64');assert(bytes.length>0&&bytes.toString('base64')===encoded.replace(/\s/g,''),'Invalid keystore encoding');
+const temp=fs.mkdtempSync(path.join(env.RUNNER_TEMP||os.tmpdir(),'owner-apk-'));fs.chmodSync(temp,0o700);
+try{
+ const key=path.join(temp,'owner-keystore');fs.writeFileSync(key,bytes,{mode:0o600,flag:'wx'});bytes.fill(0);
+ const signed=path.join(temp,'signed');
+ const evidence=signPair({app,test,output:signed,product:p,ota:plan.ota,anchors,certificate:env.ANDROID_SIGNING_CERT_SHA256,keystore:key,password,keyPassword,alias,sdk,fixture:false});
+ const meta={...evidence,repository:env.GITHUB_REPOSITORY,name:p.name,applicationId:p.id,version:p.version,versionCode:p.code,commit:env.GITHUB_SHA,tree:plan.tree,runId:Number(env.GITHUB_RUN_ID),attempt:Number(env.GITHUB_RUN_ATTEMPT),sourceRunId:plan.runId,sourceAttempt:plan.attempt,sourceArtifactId:plan.artifactId,approvedPlanSha256:env.OWNER_PLAN_SHA256,legacyCertificateSha256:p.legacyCert,legacyVersionCode:p.legacyCode,requiresManualMigration:env.ANDROID_SIGNING_CERT_SHA256!==p.legacyCert};
+ assert([meta.runId,meta.attempt].every(x=>Number.isSafeInteger(x)&&x>0),'Invalid signing run identity');
+ fs.mkdirSync(output,{mode:0o700});
+ fs.copyFileSync(path.join(signed,'app.apk'),path.join(output,'app.apk'));fs.copyFileSync(path.join(signed,'instrumentation.apk'),path.join(output,'instrumentation.apk'));
+ fs.writeFileSync(path.join(output,'signed-proof.json'),JSON.stringify(meta,null,2)+'\n',{mode:0o600,flag:'wx'});
+ console.log('Signed exact APK/test candidate; persistent certificate verified; separate signed AOSP still mandatory.');
+}finally{fs.rmSync(temp,{recursive:true,force:true})}

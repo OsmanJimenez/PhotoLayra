@@ -1,0 +1,314 @@
+# INACTIVE reference; only install after exact real signer fixture passes,
+# review and owner provisioning. Replace REVIEWED_TOOLKIT_COMMIT once with
+# full immutable merged PhotoLayra toolkit commit. Pin all actions below.
+name: Markora owner APK
+on:
+  workflow_dispatch:
+    inputs:
+      publish_apk:
+        description: Explicit owner signing and public beta publication (main only)
+        type: boolean
+        default: false
+        required: true
+      enable_ota:
+        description: Include owner OTA native capability in a new candidate
+        type: boolean
+        default: false
+      qa_run_id:
+        description: Exact successful native PR CI run for new candidate
+        type: string
+        required: false
+      candidate_run_id:
+        type: string
+        required: false
+      candidate_artifact_id:
+        type: string
+        required: false
+      owner_plan_sha256:
+        description: Reviewed exact plan SHA from review-only dispatch
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: markora-owner-apk-main
+  cancel-in-progress: false
+env:
+  TOOLKIT_PIN: REVIEWED_TOOLKIT_COMMIT
+  OWNER_OTA_RSA_PUBLIC_KEY: ${{ vars.MARKORA_OTA_RSA_PUBLIC_KEY }}
+  OWNER_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.MARKORA_OTA_MANIFEST_PUBLIC_KEY }}
+  ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+  ANDROID_STABLE_BETA_ENABLED: ${{ vars.ANDROID_STABLE_BETA_ENABLED }}
+  ANDROID_LEGACY_MIGRATION_ACK: ${{ vars.ANDROID_LEGACY_MIGRATION_ACK }}
+jobs:
+  build-owner-candidate:
+    if: github.ref == 'refs/heads/main' && !inputs.publish_apk && inputs.candidate_run_id == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 35
+    env:
+      PHOTOLAYRA_OTA_ENABLED: ${{ inputs.enable_ota && 'true' || 'false' }}
+      PHOTOLAYRA_OTA_FIXTURE: 'false'
+      PHOTOLAYRA_OTA_CHANNEL: sideload
+      PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.MARKORA_OTA_RSA_PUBLIC_KEY }}
+      PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.MARKORA_OTA_MANIFEST_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: product
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+          path: toolkit-source
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify pinned toolkit and OTA opt-in
+        env:
+          OWNER_OTA_ENABLED: ${{ vars.MARKORA_OWNER_OTA_ENABLED }}
+        run: |
+          set -euo pipefail
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git -C toolkit-source rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          if [[ "$PHOTOLAYRA_OTA_ENABLED" == true ]]; then
+            [[ "$OWNER_OTA_ENABLED" == true && -n "$OWNER_OTA_RSA_PUBLIC_KEY" && -n "$OWNER_OTA_MANIFEST_PUBLIC_KEY" ]]
+          fi
+      - name: Prove exact merged tree from native PR CI
+        working-directory: product
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_RUN: ${{ inputs.qa_run_id }}
+        run: node ../toolkit-source/toolkit/owner-apk/markora-proof.mjs qa "$QA_RUN"
+      - run: bash toolkit-source/toolkit/owner-apk/install-sdk.sh
+      - working-directory: product
+        run: npm ci && npm run typecheck && npm run test && npm run android:sync
+      - working-directory: product/android
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon
+      - working-directory: product
+        run: node ../toolkit-source/toolkit/owner-apk/markora-proof.mjs candidate ../candidate
+      - name: Upload exact candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owner-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 3
+  review-owner-plan:
+    # Read-only second dispatch: prints exact reviewed plan digest, no keys/publication.
+    if: github.ref == 'refs/heads/main' && !inputs.publish_apk && inputs.candidate_run_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify candidate official archive and output approved plan digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.candidate_run_id }}
+          ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
+        run: |
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          node toolkit/owner-apk/collect.mjs candidate "$RUN_ID" "$ARTIFACT_ID" "$RUNNER_TEMP/review"
+  collect-owner-candidate:
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Collect exact reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.candidate_run_id }}
+          ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
+          OWNER_PLAN_SHA256: ${{ inputs.owner_plan_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          [[ "$ANDROID_STABLE_BETA_ENABLED" == true && "$ANDROID_LEGACY_MIGRATION_ACK" == true ]]
+          [[ "$OWNER_PLAN_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          node toolkit/owner-apk/collect.mjs candidate "$RUN_ID" "$ARTIFACT_ID" candidate
+          echo "$OWNER_PLAN_SHA256  candidate/approved-plan.json" | sha256sum -c -
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: collected-owner-candidate
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 1
+  sign-owner-apk:
+    needs: collect-owner-candidate
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    environment: markora-signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          bash toolkit/owner-apk/install-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: collected-owner-candidate
+          path: candidate
+      - name: Recheck exact main and approved plan before secrets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_PLAN_SHA256: ${{ inputs.owner_plan_sha256 }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "$OWNER_PLAN_SHA256  candidate/approved-plan.json" | sha256sum -c -
+      - name: Isolated owner APK and instrumentation signing
+        env:
+          PUBLISH_APK: 'true'
+          OWNER_PLAN_SHA256: ${{ inputs.owner_plan_sha256 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: node toolkit/owner-apk/sign.mjs candidate signed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-owner-candidate
+          path: signed/
+          if-no-files-found: error
+          retention-days: 1
+  aosp-signed-owner-apk:
+    needs: sign-owner-apk
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: product
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+          path: toolkit-source
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash toolkit-source/toolkit/owner-apk/install-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed-owner-candidate
+          path: signed
+      - name: Verify exact signed inputs before runtime
+        run: |
+          set -euo pipefail
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git -C toolkit-source rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {sha,assert} from './toolkit-source/toolkit/owner-apk/contract.mjs';
+          import {cert} from './toolkit-source/toolkit/owner-apk/inspect.mjs';
+          const m=JSON.parse(fs.readFileSync('signed/signed-proof.json','utf8'));
+          assert(m.fixture===false&&m.channel==='beta-owner-signed-debug'&&m.commit===process.env.GITHUB_SHA&&m.certificateSha256===process.env.ANDROID_SIGNING_CERT_SHA256,'Wrong signed metadata');
+          for(const [name,r] of [['app.apk',m.app],['instrumentation.apk',m.instrumentation]]){const q='signed/'+name,b=fs.readFileSync(q);assert(b.length===r.bytes&&sha(b)===r.sha256&&cert(process.env.ANDROID_HOME+'/build-tools/36.0.0/apksigner',q)===m.certificateSha256,'Wrong signed APK')}
+          JS
+          mkdir -p product/android/app/build/outputs/apk/{debug,androidTest/debug}
+          cp signed/app.apk product/android/app/build/outputs/apk/debug/app-debug.apk
+          cp signed/instrumentation.apk product/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+      - name: Run signed AOSP mandatory
+        working-directory: product
+        env:
+          REQUIRE_ANDROID_RUNTIME: '1'
+          PHOTOLAYRA_OTA_FIXTURE: 'false'
+        run: |
+          bash scripts/android-emulator-smoke.sh
+          node ../toolkit-source/toolkit/owner-apk/markora-proof.mjs aosp ../signed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owner-signed-aosp-${{ github.run_id }}-${{ github.run_attempt }}
+          path: product/aosp-proof.json
+          if-no-files-found: error
+          retention-days: 1
+  prepare-and-publish:
+    needs: aosp-signed-owner-apk
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    environment: markora-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: OsmanJimenez/PhotoLayra
+          ref: ${{ env.TOOLKIT_PIN }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          [[ "$TOOLKIT_PIN" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$TOOLKIT_PIN" ]]
+          bash toolkit/owner-apk/install-sdk.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed-owner-candidate
+          path: signed
+      - name: Verify official signed AOSP artifact and prepare release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_APK: 'true'
+        run: |
+          set -euo pipefail
+          NAME="owner-signed-aosp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$NAME" --jq '.artifacts | if length==1 then .[0].id else error("Expected unique proof") end')"
+          node toolkit/owner-apk/collect.mjs aosp "$GITHUB_RUN_ID" "$ID" verified
+          node toolkit/owner-apk/release-proof.mjs signed verified/trusted-aosp-proof.json release
+      - name: Explicit owner public beta publication, draft verification then HTTPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_APK: 'true'
+          OWNER_PUBLIC_RELEASE_ACK: ${{ vars.OWNER_PUBLIC_RELEASE_ACK }}
+        run: node toolkit/owner-apk/publish-prepared.mjs release signed/signed-proof.json verified/trusted-aosp-proof.json

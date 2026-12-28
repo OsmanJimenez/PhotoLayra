@@ -38,6 +38,8 @@ jobs:
           distribution: temurin
       - name: Verify OTA hardening source and signing scripts (not runtime activation)
         run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh scripts/test-owner-signing-fixture.sh scripts/test-capgo-local-policy.sh && bash scripts/test-capgo-hardening.sh && bash scripts/test-capgo-local-policy.sh && node --test tests/ota-toolkit-materialize.test.mjs
+      - name: Isolated owner APK contract checks
+        run: node --test tests/owner-apk-contract.test.ts
       - name: Install Chromium for real browser QA
         run: npx playwright-core install chromium --with-deps
       - name: Run editor and persistence E2E
@@ -118,8 +120,14 @@ jobs:
       - name: Verify exact re-signing with disposable nonpublishable QA certificate
         if: github.event_name == 'pull_request'
         run: bash scripts/test-owner-signing-fixture.sh
+      - name: Isolated signer fixture re-signs exact assembled app and instrumentation
+        if: github.event_name == 'pull_request'
+        run: node toolkit/owner-apk/fixture.mjs
       - name: Real AOSP runtime smoke (mandatory)
         run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
+      - name: Verify exact isolated fixture APK pair passed AOSP
+        if: github.event_name == 'pull_request'
+        run: node toolkit/owner-apk/fixture-after-aosp.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -167,8 +175,12 @@ jobs:
         run: bash scripts/verify-android-ci.sh
       - name: Re-sign disposable QA APKs and reject publication metadata
         run: bash scripts/test-owner-signing-fixture.sh
+      - name: Isolated signer fixture re-signs exact assembled OTA app and instrumentation
+        run: node toolkit/owner-apk/fixture.mjs
       - name: Real AOSP OTA download, validation, activation, rollback and migration (mandatory)
         run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
+      - name: Verify exact isolated OTA fixture APK pair passed AOSP
+        run: node toolkit/owner-apk/fixture-after-aosp.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
