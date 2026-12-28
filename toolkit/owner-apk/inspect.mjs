@@ -43,9 +43,9 @@ export function otaEvidence(apk,p,expected,anchors,fixture=false){
 }
 export function inspectBadging(aapt,apk,p,test=false){
  const output=run(aapt,['dump','badging',apk]);
- const match=output.match(/^package: name='([^']+)' versionCode='([^']+)' versionName='([^']*)'/m);
+ const match=output.match(/^package: name='([^']+)'/m);
  assert(match&&match[1]===p.id+(test?'.test':''),'APK package mismatch');
- if(!test)assert(Number(match[2])===p.code&&match[3]===p.version,'APK version mismatch');
+ if(!test){const v=output.match(/^package: name='[^']+' versionCode='([0-9]+)' versionName='([^']+)'/m);assert(v&&Number(v[1])===p.code&&v[2]===p.version,'APK version mismatch');}
  else {const manifest=run(aapt,['dump','xmltree',apk,'AndroidManifest.xml']);assert(/E: instrumentation\b/.test(manifest)&&manifest.includes('"androidx.test.runner.AndroidJUnitRunner"')&&manifest.includes('"'+p.id+'"'),'Wrong instrumentation target/runner');}
 }
 export function cert(signer,apk){const t=run(signer,['verify','--verbose','--print-certs',apk]);const a=[...t.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$/gm)];assert(a.length===1,'Exactly one verified signer required');return a[0][1].toLowerCase()}
