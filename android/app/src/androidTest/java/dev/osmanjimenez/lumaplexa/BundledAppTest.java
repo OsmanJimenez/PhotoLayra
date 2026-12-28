@@ -20,6 +20,7 @@ import android.view.MotionEvent;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.webkit.WebView;
 import org.json.JSONArray;
 import android.content.pm.PackageManager;
 import android.os.SystemClock;
@@ -75,14 +76,49 @@ public class BundledAppTest {
         SystemClock.sleep(1200);
     }
     private void click(ActivityScenario<MainActivity> scenario,String selector) throws Exception {clickAt(scenario,selector,.5);}
+
+    private void awaitVisualState(ActivityScenario<MainActivity> scenario) throws Exception {
+        CountDownLatch ready=new CountDownLatch(1);
+        final long requestId=SystemClock.uptimeMillis();
+        scenario.onActivity(activity->activity.getBridge().getWebView().postVisualStateCallback(
+            requestId,new WebView.VisualStateCallback(){@Override public void onComplete(long id){if(id==requestId)ready.countDown();}}
+        ));
+        assertTrue("Native WebView visual state callback timeout",ready.await(8,TimeUnit.SECONDS));
+    }
+
+    private boolean externalTap(String selector) {
+        return ".quick-photo".equals(selector) || "lm-sheet .backup button".equals(selector)
+            || "lm-sheet [sheet-footer] button.secondary.full".equals(selector);
+    }
+
+    private void assertTrustedTap(ActivityScenario<MainActivity> scenario,String selector) throws Exception {
+        String q=org.json.JSONObject.quote(selector);
+        // Native system pickers may pause the activity. Their tests call this
+        // immediately after the verified chooser returns; no second tap.
+        String condition="Boolean(window.__lmTapProbe?.selector==="+q+
+            "&&window.__lmTapProbe.down&&(window.__lmTapProbe.click||window.__lmTapProbe.range&&window.__lmTapProbe.input))";
+        long end=SystemClock.elapsedRealtime()+2500;
+        while(SystemClock.elapsedRealtime()<end){
+            if("true".equals(eval(scenario,condition)))return;
+            SystemClock.sleep(100);
+        }
+        try {
+            Bitmap bitmap=inst.getUiAutomation().takeScreenshot();
+            if(bitmap!=null){try(FileOutputStream out=new FileOutputStream(new File(inst.getTargetContext().getFilesDir(),"native-failure.png"))){bitmap.compress(Bitmap.CompressFormat.PNG,100,out);}finally{bitmap.recycle();}}
+        }catch(Exception ignored){}
+        fail("Native trusted DOM tap did not reach "+selector+" probe="+eval(scenario,"JSON.stringify(window.__lmTapProbe||{})"));
+    }
+
     private void clickAt(ActivityScenario<MainActivity> scenario,String selector,double fraction) throws Exception {
         dismissLauncherAnr();
         String quoted=org.json.JSONObject.quote(selector);
-        assertEquals("true",eval(scenario,"(()=>{const el=Array.from(document.querySelectorAll("+quoted+")).find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);if(!el)return false;el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});return true;})()"));
+        assertEquals("true",eval(scenario,"(()=>{const el=Array.from(document.querySelectorAll("+quoted+")).find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);if(!el)return false;el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});window.__lmVisualReady=false;requestAnimationFrame(()=>requestAnimationFrame(()=>window.__lmVisualReady=true));return true;})()"));
+        waitFor(scenario,"window.__lmVisualReady===true");
+        awaitVisualState(scenario);
         // Wait for compositor, any bottom sheet transition and scroll to settle.
         SystemClock.sleep(650);
         dismissLauncherAnr();
-        JSONArray rect=new JSONArray(eval(scenario,"(()=>{const el=Array.from(document.querySelectorAll("+quoted+")).find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);if(!el)return null;const r=el.getBoundingClientRect(),x=Math.max(0,r.left)+(Math.min(innerWidth,r.right)-Math.max(0,r.left))*"+fraction+",y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2,target=document.elementFromPoint(x,y);return [x,y,devicePixelRatio,el.contains(target),target?.tagName,el.tagName]})()"));
+        JSONArray rect=new JSONArray(eval(scenario,"(()=>{const el=Array.from(document.querySelectorAll("+quoted+")).find(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);if(!el)return null;const r=el.getBoundingClientRect(),x=Math.max(0,r.left)+(Math.min(innerWidth,r.right)-Math.max(0,r.left))*"+fraction+",y=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2,target=document.elementFromPoint(x,y);window.__lmTapAbort?.abort();const abort=new AbortController();window.__lmTapAbort=abort;const probe={selector:"+quoted+",down:false,click:false,input:false,range:el.matches('input[type=range]')};window.__lmTapProbe=probe;for(const type of ['pointerdown','touchstart','click','input'])document.addEventListener(type,e=>{if(!e.isTrusted||!e.composedPath().includes(el))return;if(type==='pointerdown'||type==='touchstart')probe.down=true;else probe[type]=true;},{capture:true,signal:abort.signal});return [x,y,devicePixelRatio,el.contains(target),target?.tagName,el.tagName]})()"));
         System.out.println("Lumaplexa tap "+selector+" "+rect);
         assertTrue("Tap target obscured: "+selector+" "+rect,rect.getBoolean(3));
         int[] origin=new int[2];
@@ -93,6 +129,7 @@ public class BundledAppTest {
         MotionEvent down=MotionEvent.obtain(time,time,MotionEvent.ACTION_DOWN,x,y,0),up=MotionEvent.obtain(time,time+80,MotionEvent.ACTION_UP,x,y,0);
         down.setSource(InputDevice.SOURCE_TOUCHSCREEN);up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try{assertTrue(inst.getUiAutomation().injectInputEvent(down,true));SystemClock.sleep(80);assertTrue(inst.getUiAutomation().injectInputEvent(up,true));}finally{down.recycle();up.recycle();}
+        if(!externalTap(selector))assertTrustedTap(scenario,selector);
     }
     @Test public void localCompositionAndBack() throws Exception {
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -259,12 +296,14 @@ public class BundledAppTest {
             waitSystemPicker();
             inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             waitFor(scenario,"!!document.querySelector('.quick-photo') && !document.querySelector('.quick-photo').disabled && !document.querySelector('.photo-issue')");
+            assertTrustedTap(scenario,".quick-photo");
             click(scenario,".quick-photo");
             waitSystemPicker();
             selectOnlyPhoto();
             // Android Photo Picker may deliberately redact the original display name to a numeric ID.
             // Verify the actual selected raster by size/layer, then explicitly give the export a name.
             waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('.status-size')?.innerText.includes('64 × 64 px'))&&document.querySelector('.editor-bottom button:nth-child(3)')?.innerText.includes('1')");
+            assertTrustedTap(scenario,".quick-photo");
             click(scenario,".project-title");
             waitFor(scenario,"Boolean(document.querySelector('lm-sheet input'))");
             assertEquals("true",eval(scenario,"(()=>{const input=document.querySelector('lm-sheet input');input.value='QA-native-export';input.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"));
@@ -294,6 +333,7 @@ public class BundledAppTest {
             waitSystemPicker();
             inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('lm-sheet .backup button'))&&!document.querySelector('lm-sheet .backup button').disabled");
+            assertTrustedTap(scenario,"lm-sheet .backup button");
             click(scenario,"lm-sheet [sheet-footer] button.secondary.full");
             // Specific actual chooser; if selector changes the below package assertion fails rather than claiming success.
             long shareDeadline=SystemClock.elapsedRealtime()+12000;
@@ -309,6 +349,7 @@ public class BundledAppTest {
             assertTrue("Android share chooser",chooser);
             inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             waitFor(scenario,"location.hash.includes('/editor/')&&!!document.querySelector('.bottom-export')");
+            assertTrustedTap(scenario,"lm-sheet [sheet-footer] button.secondary.full");
         } finally {
             if(exported!=null)resolver.delete(exported,null,null);
             resolver.delete(source,null,null);
