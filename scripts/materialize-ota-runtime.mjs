@@ -290,9 +290,15 @@ const exact=(s,a,b,n)=>{if(s.split(a).length-1!==n)throw Error('source anchor dr
 function config(c){
  const keys=['appId','repo','productName','manifestUrl','schema','nativeBuild','channel','webDir','fixtureRoot','fixtureMarker','goodVersion','badVersion'];
  if(!c||Object.keys(c).sort().join(',')!==keys.sort().join(','))throw Error('unexpected native OTA config keys');
+ // Only the reviewed FusaTour repository and its fixed HTTPS custom domain are
+ // exceptions to the original owner/slug rule. No arbitrary repo punctuation or host.
+ const fusa=c.repo==='OsmanJimenez/FusaTour_2.0';
  const repo=/^OsmanJimenez\/([A-Z][A-Za-z0-9]{1,40})$/.exec(c.repo);
- if(!repo||repo[1]!==c.productName||c.appId!=='dev.osmanjimenez.'+c.productName.toLowerCase()&&!(c.productName==='PhotoLayra'&&c.appId==='dev.osmanjimenez.lumaplexa'))throw Error('invalid product identity');
- if(c.manifestUrl!=='https://osmanjimenez.github.io/'+repo[1]+'/updates/manifest.json'||c.channel!=='sideload')throw Error('invalid manifest/channel');
+ if(fusa){
+  if(c.productName!=='FusaTour'||c.appId!=='dev.osmanjimenez.fusatour'||c.webDir!=='dist/fusatour-android/browser'||c.fixtureRoot!=='app-root'||c.schema!==1||c.nativeBuild!==2)throw Error('invalid FusaTour native product contract');
+ }else if(!repo||repo[1]!==c.productName||c.appId!=='dev.osmanjimenez.'+c.productName.toLowerCase()&&!(c.productName==='PhotoLayra'&&c.appId==='dev.osmanjimenez.lumaplexa'))throw Error('invalid product identity');
+ const fixedManifest=fusa?'https://fusatour.osmanjimenez.dev/updates/manifest.json':'https://osmanjimenez.github.io/'+repo[1]+'/updates/manifest.json';
+ if(c.manifestUrl!==fixedManifest||c.channel!=='sideload')throw Error('invalid manifest/channel');
  if(!Number.isSafeInteger(c.schema)||c.schema<1||c.schema>2147483646||!Number.isSafeInteger(c.nativeBuild)||c.nativeBuild<1||c.nativeBuild>2147483647)throw Error('invalid schema/native');
  if(!/^dist\/[a-z0-9-]+\/browser$/.test(c.webDir)||!/^([a-z][a-z0-9]*-[a-z][a-z0-9-]*)$/.test(c.fixtureRoot)||c.fixtureMarker!==c.productName.toLowerCase()+'-ota-fixture')throw Error('invalid fixture path/marker');
  for(const v of [c.goodVersion,c.badVersion])if(!/^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/.test(v))throw Error('invalid fixture version');
@@ -306,7 +312,7 @@ if(!enabled&&mode!=='--unit'){console.log('OTA disabled; no runtime materialized
 const c=config(JSON.parse(fs.readFileSync(path.join(root,'ota-product.json'),'utf8')));
 const slug=c.productName.toLowerCase(),releaseBase='https://github.com/'+c.repo+'/releases/download';
 const values={
- appId:c.appId,releaseRoot:releaseBase+'/',releaseBase,manifestUrl:c.manifestUrl,repoNameReleases:c.productName+'/releases',
+ appId:c.appId,releaseRoot:releaseBase+'/',releaseBase,manifestUrl:c.manifestUrl,repoNameReleases:c.repo.split('/')[1]+'/releases',
  filePrefix:c.productName+'-ota-',stageFilePrefix:slug+'-r',stageDir:slug+'-ota-stage',ledgerName:slug+'_ota_ledger_v1',
  userAgent:'User-Agent: '+c.productName+'-OTA/1',schemaConstant:'DATA_SCHEMA = '+c.schema,testSchema:'p.put("dataSchema","'+c.schema+'")',
  testWrongSchema:'rejects("dataSchema","'+(c.schema+1)+'")',testEscapedSchema:'\\"dataSchema\\":'+c.schema,
