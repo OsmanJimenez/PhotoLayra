@@ -1,0 +1,106 @@
+# INACTIVE reference only. Do not move into .github/workflows/ until the
+# product adapter, exact prior QA and isolated real signing fixture are green.
+# Replace REVIEWED_TOOLKIT_COMMIT with a reviewed full immutable PhotoLayra
+# commit and replace action placeholders with reviewed full SHA pins.
+name: Owner APK (manual only)
+on:
+  workflow_dispatch:
+    inputs:
+      publish_apk:
+        type: boolean
+        required: true
+        default: false
+      enable_ota:
+        type: boolean
+        required: true
+        default: false
+      candidate_run_id:
+        type: string
+        required: false
+      candidate_artifact_id:
+        type: string
+        required: false
+      owner_plan_sha256:
+        description: Exact collector plan SHA reviewed out of band
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: owner-apk-main
+  cancel-in-progress: false
+jobs:
+  build-owner-candidate:
+    if: github.ref == 'refs/heads/main' && !inputs.publish_apk
+    # Secretless product-specific adapter. Must checkout exact github.sha,
+    # verify exact CI, build default or owner OTA using PUBLIC anchors only,
+    # collect APK + instrumentation + build-proof.json. No release.
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1 # Fail closed until real adapter is implemented/reviewed.
+      # Final step name exactly "Upload exact candidate" and artifact:
+      # owner-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+  collect-owner-candidate:
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      # Checkout only pinned toolkit, no product source:
+      # actions/checkout@<REVIEWED_SHA>, repository OsmanJimenez/PhotoLayra,
+      # ref REVIEWED_TOOLKIT_COMMIT, persist-credentials false.
+      # Run node toolkit/owner-apk/collect.mjs candidate "$RUN_ID" "$ARTIFACT_ID" candidate
+      # with GH_TOKEN and workflow inputs passed as env, not shell interpolation.
+      # Verify actual generated plan SHA equals independently reviewed input.
+      # Upload collected candidate directory as private artifact scoped to this run.
+      - run: exit 1
+  sign-owner-apk:
+    needs: collect-owner-candidate
+    if: github.ref == 'refs/heads/main' && inputs.publish_apk
+    # Use product-specific protected environment, restricted main only.
+    environment: owner-android-signing
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      # Setup only trusted pinned Android SDK build-tools 36.0.0 and Node 24;
+      # checkout pinned toolkit ONLY, download exact candidate bytes,
+      # verify plan SHA. No npm/Gradle/product checkout or remote hook.
+      # Signing step command:
+      # node toolkit/owner-apk/sign.mjs candidate signed
+      # env (only here): PUBLISH_APK=true, OWNER_PLAN_SHA256,
+      # ANDROID_STABLE_BETA_ENABLED, ANDROID_LEGACY_MIGRATION_ACK,
+      # ANDROID_SIGNING_CERT_SHA256, OWNER_OTA_{RSA,MANIFEST}_PUBLIC_KEY,
+      # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+      # Upload signed private app/test APKs and signed-proof.json, no signing files.
+      - run: exit 1
+  aosp-signed-owner-apk:
+    needs: sign-owner-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # NEW runner without owner secrets, exact product checkout.
+      # Download signed artifacts, check actual certificate/hashes.
+      # Step "Run signed AOSP mandatory" runs real emulator on these exact bytes;
+      # require runtime passed and tests > 0. Rehash after testing.
+      # Upload only aosp-proof.json as owner-signed-aosp-<run>-<attempt>.
+      - run: exit 1
+  prepare-owner-release:
+    needs: aosp-signed-owner-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # NEW runner no owner secrets. Trusted official collector:
+      # node toolkit/owner-apk/collect.mjs aosp "$RUN_ID" "$ARTIFACT_ID" verified
+      # node toolkit/owner-apk/release-proof.mjs signed verified/trusted-aosp-proof.json release
+      # Upload only private release candidate (APK, hash, manifest).
+      # Recheck current main and immutable tag absence before separate,
+      # explicit reviewed public promotion. No contents:write here.
+      - run: exit 1

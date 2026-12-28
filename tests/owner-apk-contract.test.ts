@@ -1,0 +1,12 @@
+import {describe,it} from 'node:test';
+import assert from 'node:assert/strict';
+import {assertDispatch,payloadProof,assertBytes,assertPublishEvidence,sha} from '../toolkit/owner-apk/contract.mjs';
+const repo='OsmanJimenez/Markora',commit='a'.repeat(40),hash='b'.repeat(64),cert='c'.repeat(64);
+const env={GITHUB_REPOSITORY:repo,GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/main',PUBLISH_APK:'true',ANDROID_STABLE_BETA_ENABLED:'true',ANDROID_LEGACY_MIGRATION_ACK:'true',ANDROID_SIGNING_CERT_SHA256:cert,GITHUB_SHA:commit};
+const b=Buffer.from('synthetic'),part={sha256:sha(b),bytes:b.length};
+const plan={repository:repo,commit,tree:'d'.repeat(40),runId:1,attempt:1,artifactId:2,artifactSha256:hash,app:part,instrumentation:part,ota:{enabled:false,channel:'disabled',protocol:null,dataSchema:null,rsaPublicSha256:null,manifestPublicSha256:null},fixture:false};
+describe('owner APK fail closed',()=>{
+ it('explicit main dispatch only; pending product denied',()=>{assert.equal(assertDispatch(env).code,2);for(const invalid of [{GITHUB_EVENT_NAME:'push'},{GITHUB_REF:'refs/heads/feature'},{PUBLISH_APK:'false'},{ANDROID_LEGACY_MIGRATION_ACK:'false'},{GITHUB_REPOSITORY:'OsmanJimenez/Ritvena'}])assert.throws(()=>assertDispatch({...env,...invalid}))});
+ it('candidate hash, exact identity and fixture denied',()=>{assert.equal(payloadProof(plan,hash,repo,commit).id,'dev.osmanjimenez.markora');assert.throws(()=>payloadProof({...plan,fixture:true},hash,repo,commit));assert.throws(()=>payloadProof({...plan,ota:{...plan.ota,enabled:true}},hash,repo,commit));assert.throws(()=>assertBytes(Buffer.from('changed'),part));assert.doesNotThrow(()=>assertBytes(b,part))});
+ it('signed AOSP must be exact',()=>{const meta={repository:repo,commit,channel:'beta-owner-signed-debug',fixture:false,applicationId:'dev.osmanjimenez.markora',versionCode:2,version:'0.1.0',webLiveUpdate:plan.ota,certificateSha256:cert,runId:3,attempt:1,app:part,instrumentation:part};const actual={...part,certificateSha256:cert,signers:1};const qa={repository:repo,commit,runId:3,attempt:1,conclusion:'success',runtime:'passed',device:'aosp',tests:1,appSha256:part.sha256,instrumentationSha256:part.sha256,certificateSha256:cert};assert.equal(assertPublishEvidence(meta,qa,repo,commit,actual).code,2);for(const change of [{runtime:'skipped'},{appSha256:hash},{tests:0},{attempt:2}])assert.throws(()=>assertPublishEvidence(meta,{...qa,...change},repo,commit,actual))});
+});
