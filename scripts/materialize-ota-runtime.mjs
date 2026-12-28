@@ -290,9 +290,15 @@ const exact=(s,a,b,n)=>{if(s.split(a).length-1!==n)throw Error('source anchor dr
 function config(c){
  const keys=['appId','repo','productName','manifestUrl','schema','nativeBuild','channel','webDir','fixtureRoot','fixtureMarker','goodVersion','badVersion'];
  if(!c||Object.keys(c).sort().join(',')!==keys.sort().join(','))throw Error('unexpected native OTA config keys');
+ // Only the reviewed FusaTour repository and its fixed HTTPS custom domain are
+ // exceptions to the original owner/slug rule. No arbitrary repo punctuation or host.
+ const fusa=c.repo==='OsmanJimenez/FusaTour_2.0';
  const repo=/^OsmanJimenez\/([A-Z][A-Za-z0-9]{1,40})$/.exec(c.repo);
- if(!repo||repo[1]!==c.productName||c.appId!=='dev.osmanjimenez.'+c.productName.toLowerCase()&&!(c.productName==='PhotoLayra'&&c.appId==='dev.osmanjimenez.lumaplexa'))throw Error('invalid product identity');
- if(c.manifestUrl!=='https://osmanjimenez.github.io/'+repo[1]+'/updates/manifest.json'||c.channel!=='sideload')throw Error('invalid manifest/channel');
+ if(fusa){
+  if(c.productName!=='FusaTour'||c.appId!=='dev.osmanjimenez.fusatour'||c.webDir!=='dist/fusatour-android/browser'||c.fixtureRoot!=='app-root'||c.schema!==1||c.nativeBuild!==2||c.goodVersion!=='0.1.1'||c.badVersion!=='0.1.2')throw Error('invalid FusaTour native product contract');
+ }else if(!repo||repo[1]!==c.productName||c.appId!=='dev.osmanjimenez.'+c.productName.toLowerCase()&&!(c.productName==='PhotoLayra'&&c.appId==='dev.osmanjimenez.lumaplexa'))throw Error('invalid product identity');
+ const fixedManifest=fusa?'https://fusatour.osmanjimenez.dev/updates/manifest.json':'https://osmanjimenez.github.io/'+repo[1]+'/updates/manifest.json';
+ if(c.manifestUrl!==fixedManifest||c.channel!=='sideload')throw Error('invalid manifest/channel');
  if(!Number.isSafeInteger(c.schema)||c.schema<1||c.schema>2147483646||!Number.isSafeInteger(c.nativeBuild)||c.nativeBuild<1||c.nativeBuild>2147483647)throw Error('invalid schema/native');
  if(!/^dist\/[a-z0-9-]+\/browser$/.test(c.webDir)||!/^([a-z][a-z0-9]*-[a-z][a-z0-9-]*)$/.test(c.fixtureRoot)||c.fixtureMarker!==c.productName.toLowerCase()+'-ota-fixture')throw Error('invalid fixture path/marker');
  for(const v of [c.goodVersion,c.badVersion])if(!/^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/.test(v))throw Error('invalid fixture version');
@@ -306,7 +312,7 @@ if(!enabled&&mode!=='--unit'){console.log('OTA disabled; no runtime materialized
 const c=config(JSON.parse(fs.readFileSync(path.join(root,'ota-product.json'),'utf8')));
 const slug=c.productName.toLowerCase(),releaseBase='https://github.com/'+c.repo+'/releases/download';
 const values={
- appId:c.appId,releaseRoot:releaseBase+'/',releaseBase,manifestUrl:c.manifestUrl,repoNameReleases:c.productName+'/releases',
+ appId:c.appId,releaseRoot:releaseBase+'/',releaseBase,manifestUrl:c.manifestUrl,repoNameReleases:c.repo.split('/')[1]+'/releases',
  filePrefix:c.productName+'-ota-',stageFilePrefix:slug+'-r',stageDir:slug+'-ota-stage',ledgerName:slug+'_ota_ledger_v1',
  userAgent:'User-Agent: '+c.productName+'-OTA/1',schemaConstant:'DATA_SCHEMA = '+c.schema,testSchema:'p.put("dataSchema","'+c.schema+'")',
  testWrongSchema:'rejects("dataSchema","'+(c.schema+1)+'")',testEscapedSchema:'\\"dataSchema\\":'+c.schema,
@@ -344,6 +350,28 @@ for(const [name,pin] of Object.entries(PINS)){
   s=exact(s,from,placeholder,n);placeholders.push([placeholder,values[key],n]);
  }
  for(const [placeholder,value,n] of placeholders)s=exact(s,placeholder,value,n);
+ // FusaTour's native pack gate authenticates metadata and rendered catalogue
+ // references before extraction, so even the deliberate no-ready rollback ZIP
+ // must retain the exact pack contract. Two validly signed negative fixtures
+ // prove failure is the product compatibility gate, not the signature gate.
+ if(c.repo==='OsmanJimenez/FusaTour_2.0'&&name==='scripts/prepare-ota-fixtures.mjs'){
+  const originalBad='  const bad= zipWeb(new Map([[\'index.html\',Buffer.from(\'<!doctype html><html><head><meta charset="utf-8"><meta name="fusatour-ota-fixture" content="bad"><title>QA rollback fixture</title></head><body>QA rollback fixture: no app ready.</body></html>\')]]));';
+  const replacementBad=`  const badWeb=new Map(web);
+  badWeb.set('index.html',Buffer.from('<!doctype html><html><head><meta charset="utf-8"><meta name="fusatour-ota-fixture" content="bad"><title>QA rollback fixture</title></head><body>QA rollback fixture: no app ready.</body></html>'));
+  const bad=zipWeb(badWeb);
+  const pack=JSON.parse(web.get('fusa-native-pack.json').toString('utf8'));
+  if(pack.schema!==1||!/^[a-f0-9]{64}$/.test(pack.packVersion))throw Error('FusaTour fixture missing native media pack identity');
+  const mismatchWeb=new Map(web);
+  mismatchWeb.set('fusa-native-pack.json',Buffer.from(JSON.stringify({schema:1,packVersion:pack.packVersion==='0'.repeat(64)?'1'.repeat(64):'0'.repeat(64)})+'\\n'));
+  const mismatch=zipWeb(mismatchWeb);
+  const wrongRefWeb=new Map(web),destinations=JSON.parse(web.get('data/fusatour/destinations.json').toString('utf8'));
+  if(!destinations.length)throw Error('FusaTour fixture empty catalogue');
+  destinations[0].coverImage='ota-invalid-native-media-file.webp';
+  wrongRefWeb.set('data/fusatour/destinations.json',Buffer.from(JSON.stringify(destinations)));
+  const wrongCatalogue=zipWeb(wrongRefWeb);`;
+  s=exact(s,originalBad,replacementBad,1);
+  s=exact(s,"[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2]]","[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2],['mismatch',mismatch,'0.1.3',3],['wrong-catalog',wrongCatalogue,'0.1.4',4]]",1);
+ }
  // Replace all original repo URLs BEFORE generic suffix rules; exact counted anchors
  // above intentionally do not touch the Capgo patch/policy class or hash contexts.
  const output=name.replace('dev/osmanjimenez/lumaplexa',c.appId.replaceAll('.','/'));

@@ -42,3 +42,9 @@ repository, webDir, root selector, fixture versions and marker exactly.
 
 Markora runtime cache generation and 44 transformed Java unit tests passed.
 The test is not a replacement for OTA AOSP fixture integration in each product.
+
+## Excepción fija FusaTour
+
+El repositorio histórico real es `OsmanJimenez/FusaTour_2.0` (no el antiguo FusaTour), appId `dev.osmanjimenez.fusatour`, dominio HTTPS propio `https://fusatour.osmanjimenez.dev/updates/manifest.json`, schema de compatibilidad de preferencias 1, código nativo 2 y raíz `dist/fusatour-android/browser` / `app-root`. Esta excepción es literal; no habilita dominios, repos o rutas arbitrarios. Los nombres de release siguen `FusaTour-ota-...` pero la URL usa el repo histórico real. No declara OTA activa: requiere APK owner nueva, pack de imágenes local verificado y QA AOSP real antes de publicar. El pack inmutable de imágenes se vincula al código nativo exacto; los bundles no incluyen ni alteran pack/assets nativos. Cambios de media exigen otra APK y revisión del contrato. Mantener actualizado catálogo solo con referencias dentro del pack y rechazar faltantes; no descargar imágenes remotas ni relajar límites del ZIP.
+
+El generador FusaTour construye además dos fixtures cifrados y firmados con llaves desechables: packVersion incorrecto (revisión3) y catálogo con medio fuera del pack (revisión4). El fixture malo de rollback conserva todo el contrato del pack y catálogo, pero reemplaza index por HTML sin confirmación de salud, para probar rollback real. Estos fixtures sólo existen en pruebas pull_request, nunca son publicables.
