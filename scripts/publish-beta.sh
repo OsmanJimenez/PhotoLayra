@@ -9,9 +9,9 @@ repo="${GITHUB_REPOSITORY:?}"; sha="${GITHUB_SHA:?}"
 [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" == "$sha" ]] || { echo 'Main moved; rerun on current commit. No release published.' >&2; exit 1; }
 version="$(node -p 'require("./package.json").version')"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-# The next native binary requires owner-managed persistent signing and verified editable backup migration.
-# Never publish another ephemeral APK by accident. Replace this guard only with the verified stable release process.
-[[ "$version" == 1.3.0 ]] || { echo "Refusing public beta: stable Android signing and backup migration must be configured for $version." >&2; exit 1; }
+[[ "${ANDROID_STABLE_BETA_ENABLED:-false}" == true ]] || { echo 'Owner-signed beta disabled.' >&2; exit 1; }
+# The protected signing job must have verified the owner certificate and AOSP runtime on these exact bytes.
+node scripts/verify-signed-release.mjs
 short="${sha:0:12}"; tag="v$version-beta.$short"
 # An existing release is immutable by convention; don't overwrite APKs or move tags.
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then echo "Release $tag already exists; refusing replacement." >&2; exit 1; fi
@@ -25,14 +25,14 @@ node --input-type=module <<'JS'
 import fs from 'node:fs';import crypto from 'node:crypto';
 const {PHOTO_VERSION:version,PHOTO_TAG:tag,PHOTO_APK:apk,PHOTO_COMMIT:commit,GITHUB_REPOSITORY:repo}=process.env;
 const dir='release-output/',web=JSON.parse(fs.readFileSync(dir+'store-manifest.json'));if(web.commit!==commit||web.version!==version)throw Error('Web mirror version/commit mismatch');
-const bytes=fs.readFileSync(dir+apk),root='https://github.com/'+repo+'/releases/download/'+tag+'/';
-const manifest={name:'PhotoLayra',version,tag,commit,channel:'beta-debug',applicationId:'dev.osmanjimenez.lumaplexa',signedWith:'ephemeral Android debug key; not production-signed; update from another CI debug build may require uninstall',apk:{file:apk,url:root+apk,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')},webMirror:{...web,url:root+web.asset}};
+const owner=JSON.parse(fs.readFileSync('release-input/apk/photolayra-owner-signing.json'));const bytes=fs.readFileSync(dir+apk),root='https://github.com/'+repo+'/releases/download/'+tag+'/';
+const manifest={name:'PhotoLayra',version,tag,commit,channel:'beta-debug',applicationId:'dev.osmanjimenez.lumaplexa',versionCode:owner.versionCode,certificateSha256:owner.certificateSha256,signedWith:'owner-managed persistent Android beta certificate; debug build for sideload testing, not Play production; migration from ephemeral debug may require uninstall',apk:{file:apk,url:root+apk,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')},webMirror:{...web,url:root+web.asset}};
 fs.writeFileSync(dir+'apk-manifest.json',JSON.stringify(manifest,null,2)+'\n');
 JS
 cat > release-output/notes.md <<NOTES
 PhotoLayra $version — beta debug de prueba del commit $sha.
 
-APK firmado por la clave debug efímera del runner, no de producción. Android puede exigir desinstalar una beta anterior firmada con otra clave; exporta el respaldo de tus proyectos antes. No publicado en Google Play.
+APK beta debug firmado por el certificado Android persistente del propietario. Verificamos firma, APK exacta y AOSP real antes de publicar. No es una APK de producción Play. La migración desde una beta debug efímera anterior puede requerir desinstalar por firma distinta: guarda y comprueba previamente un respaldo editable de cada proyecto fuera de la aplicación. Las futuras APK del mismo canal requieren el mismo certificado y versionCode creciente; no se promete compatibilidad Play App Signing.
 
 El ZIP de web Store está construido para /apps/lumaplexa/; los metadatos y SHA-256 permiten a Store verificar y fijar esta versión sin mudar IndexedDB. No contiene datos de usuarios.
 NOTES
