@@ -30,7 +30,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck && npm test
       - name: Verify OTA hardening source and signing scripts (not runtime activation)
-        run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh && bash scripts/test-capgo-hardening.sh
+        run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh scripts/test-owner-signing-fixture.sh && bash scripts/test-capgo-hardening.sh
       - name: Install Chromium for real browser QA
         run: npx playwright-core install chromium --with-deps
       - name: Run editor and persistence E2E
@@ -92,6 +92,8 @@ jobs:
       - run: npm run typecheck && npm test && npm run android:sync
       - name: Assemble and inspect internal debug APK and instrumentation
         run: bash scripts/verify-android-ci.sh
+      - name: Verify exact re-signing with disposable nonpublishable QA certificate
+        run: bash scripts/test-owner-signing-fixture.sh
       - name: Real AOSP runtime smoke (mandatory)
         run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
       - uses: actions/upload-artifact@v4
