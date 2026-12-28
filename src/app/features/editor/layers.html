@@ -1,0 +1,27 @@
+<section class="layer-panel" aria-label="Capas">
+  <div class="panel-title"><div><h2>Capas</h2><small>{{reversed().length}} de 12 · de frente a fondo</small></div><button type="button" class="icon-btn" title="Añadir capa" aria-label="Añadir capa" [disabled]="store.busy()||reversed().length>=12" (click)="addRequested.emit()"><lm-icon name="plus"/></button></div>
+  @if(!reversed().length){
+    <div class="empty-layers"><lm-icon name="layers"/><p>Tu composición aún está vacía.</p><button atrButton type="button" class="primary full" [disabled]="store.busy()" (click)="addRequested.emit()">Añadir una capa</button></div>
+  }@else{
+    <div class="layer-list no-scrollbar" aria-label="Orden de capas">
+      @for(l of reversed();track l.id){
+        <div class="layer-row" [class.active]="store.selectedId()===l.id" [class.is-hidden]="!l.visible">
+          <button type="button" class="layer-choice" [attr.aria-label]="'Seleccionar '+l.name" [attr.aria-pressed]="store.selectedId()===l.id" (click)="choose(l)">
+            <lm-layer-thumb [layer]="l"/>
+            <span class="layer-caption"><strong>{{l.name}}</strong><small>{{l.kind==='raster'?'Imagen':l.kind==='text'?'Texto':l.shape==='ellipse'?'Elipse':'Rectángulo'}}{{l.locked?' · Bloqueada':''}}</small></span>
+          </button>
+          <button type="button" class="layer-toggle" [title]="l.visible?'Ocultar capa':'Mostrar capa'" [attr.aria-label]="(l.visible?'Ocultar ':'Mostrar ')+l.name" [attr.aria-pressed]="!l.visible" [disabled]="store.busy()" (click)="toggleVisibility(l)"><lm-icon [name]="l.visible?'eye':'hidden'"/></button>
+          <button type="button" class="layer-toggle" [title]="l.locked?'Desbloquear capa':'Bloquear capa'" [attr.aria-label]="(l.locked?'Desbloquear ':'Bloquear ')+l.name" [attr.aria-pressed]="l.locked" [disabled]="store.busy()" (click)="toggleLock(l)"><lm-icon [name]="l.locked?'lock':'unlock'"/></button>
+        </div>
+      }
+    </div>
+    @if(store.selected();as l){
+      <div class="layer-actions">
+        <button type="button" [disabled]="l.locked||selectedIndex()===reversed().length-1||store.busy()" aria-label="Subir capa" title="Subir capa" (click)="store.reorder(l.id,1)"><lm-icon name="up"/><span>Subir</span></button>
+        <button type="button" [disabled]="l.locked||selectedIndex()===0||store.busy()" aria-label="Bajar capa" title="Bajar capa" (click)="store.reorder(l.id,-1)"><lm-icon name="down"/><span>Bajar</span></button>
+        <button type="button" [disabled]="reversed().length>=12||store.busy()" aria-label="Duplicar capa" title="Duplicar capa" (click)="store.duplicateSelected()"><lm-icon name="copy"/><span>Duplicar</span></button>
+        <button type="button" [disabled]="l.locked||store.busy()" class="remove" aria-label="Eliminar capa" title="Eliminar capa" (click)="remove()"><lm-icon name="trash"/><span>Borrar</span></button>
+      </div>
+    }
+  }
+</section>

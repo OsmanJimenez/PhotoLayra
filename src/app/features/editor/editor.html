@@ -1,0 +1,215 @@
+<div class="editor" [class.photo-active]="photoTool()">
+  <input #imagePicker type="file" class="hidden-input" accept="image/png,image/jpeg,image/webp" aria-label="Elegir imagen local" aria-hidden="true" tabindex="-1" (change)="file($event)"/>
+  @if(store.loading()){
+    <div class="editor-state" role="status"><div class="loading-mark"></div><h1>Abriendo proyecto</h1><p>Preparando tus capas…</p></div>
+  }@else if(store.loadError()){
+    <div class="editor-state" role="alert"><lm-icon name="image"/><h1>No pudimos abrir el proyecto</h1><p>{{store.loadError()}}</p><button atrButton class="primary" type="button" (click)="retryOpen()">Reintentar</button><button type="button" class="secondary" (click)="back()">Volver a proyectos</button></div>
+  }@else if(store.project();as p){
+    <header class="editor-header">
+      @if(photoTool();as tool){<button class="icon-btn back" type="button" data-photo-cancel aria-label="Cancelar ajustes" (click)="finishPhoto(false)"><lm-icon name="close"/></button><div class="photo-title"><strong>{{photoTools[tool].name}}</strong><small>{{store.selected()?.name}}</small></div><button type="button" class="icon-btn compare" aria-label="Mantener para ver antes" [attr.aria-pressed]="comparing()" (pointerdown)="compareStart($event)" (pointerup)="comparing.set(false)" (pointercancel)="comparing.set(false)" (lostpointercapture)="comparing.set(false)" (keydown.space)="$event.preventDefault();comparing.set(true)" (keyup.space)="comparing.set(false)" (keydown.enter)="$event.preventDefault();comparing.set(true)" (keyup.enter)="comparing.set(false)" (blur)="comparing.set(false)"><lm-icon name="eye"/></button>}
+      @else{
+      <button type="button" class="icon-btn back" aria-label="Volver a proyectos" title="Volver a proyectos" [disabled]="store.busy()" (click)="back()"><lm-icon name="back"/></button>
+      <button type="button" class="project-title" aria-label="Renombrar proyecto" [disabled]="store.busy()" (click)="openSheet('rename')">
+        <span>{{p.name}}</span>
+        <small [class.failed]="saveError()"><span class="save-dot" [class.pending]="store.saveState()==='saving'"></span>{{saveLabel()}} <span class="title-dims">· {{dimensions(p)}}</span></small>
+      </button>
+
+    }</header>
+    <div class="work-area">
+      <aside class="layer-side no-scrollbar"><lm-layers (addRequested)="openSheet('add')"/></aside>
+      <section class="workspace" aria-label="Mesa de trabajo">
+        @if(!photoTool()){<div class="toolbar" aria-label="Herramientas del lienzo">
+          <div class="toolgroup history-tools">
+            <button type="button" class="tool" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" [disabled]="!store.canUndo()||store.busy()" (click)="store.undo()"><lm-icon name="undo"/></button>
+            <button type="button" class="tool" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" [disabled]="!store.canRedo()||store.busy()" (click)="store.redo()"><lm-icon name="redo"/></button>
+          </div>
+          <div class="toolgroup zoom-tools">
+            <button type="button" class="tool desktop-zoom" aria-label="Alejar" title="Alejar" (click)="stage.zoomOut()"><lm-icon name="minus"/></button>
+            <button type="button" class="tool zoom-value" aria-label="Controles de zoom" title="Zoom y ajuste" (click)="openSheet('zoom')">{{stage.zoomPercent()}}%</button>
+            <button type="button" class="tool desktop-zoom" aria-label="Acercar" title="Acercar" (click)="stage.zoomIn()"><lm-icon name="plus"/></button>
+            <button type="button" class="tool" aria-label="Ajustar lienzo a pantalla" title="Ajustar a pantalla" (click)="stage.resetView()"><lm-icon name="fit"/></button>
+          </div>
+          <div class="toolgroup view-tools">
+            <button type="button" class="tool" [class.active]="panMode()" [attr.aria-pressed]="panMode()" aria-label="Mover vista" title="Mover vista sin alterar capas" (click)="togglePan()"><lm-icon name="pan"/></button>
+            <button type="button" class="tool" [class.active]="previewOnly()" [attr.aria-pressed]="previewOnly()" aria-label="Vista limpia" title="Vista limpia" (click)="togglePreview()"><lm-icon name="eye"/></button>
+          </div>
+        </div>
+        }<lm-stage #stage [photoMode]="!!photoTool()" [comparing]="comparing()" (photoGesture)="photoGesture($event)" [panMode]="panMode()" [previewOnly]="previewOnly()" [snapping]="snapping()"/>
+        @if(!photoTool()){<div class="workspace-status">
+          <span class="status-size">{{dimensions(p)}} <span class="detail-mode">· {{p.background===null?'Transparente':'Fondo sólido'}}</span></span>
+          @if(saveError()){<button type="button" class="retry" (click)="store.retry()">Reintentar guardado</button>}
+          @else if(store.busy()){<small role="status">Procesando…</small>}
+          @else if(previewOnly()){<small>Vista sin guías</small>}
+          @else if(panMode()){<small>Mover vista</small>}
+          @else if(store.selected();as l){<small class="selected-label">{{l.name}}{{l.locked?' · Bloqueada':''}}</small>}
+          @else{<small>Toca para seleccionar</small>}
+        </div>
+        <div class="desktop-bottom">
+          <button type="button" class="secondary" (click)="openSheet('canvas')" [disabled]="store.busy()"><lm-icon name="fit"/> Configurar lienzo</button>
+          <button type="button" class="secondary" [class.active]="snapping()" [attr.aria-pressed]="snapping()" (click)="toggleSnapping()"><lm-icon name="check"/> Ajuste magnético</button>
+        </div>
+      }</section>
+      <aside class="inspector-side no-scrollbar"><lm-inspector/></aside>
+    </div>
+    @if(photoTool();as tool){
+      <section class="photo-controls" aria-label="Controles de fotografía">
+        @if(comparing()){<span class="before-indicator" role="status">Antes de este ajuste</span>}
+        @if(tool==='rotate'){
+          <div class="value-row"><label for="rotation-slider">Ángulo</label><output>{{rotationDisplay()}}°</output><button class="reset-value" type="button" (click)="rotateTo(0)">Restablecer</button></div>
+          <input class="photo-slider" id="rotation-slider" type="range" min="-180" max="180" step="1" aria-label="Ángulo de giro" [value]="store.selected()?.rotation??0" (input)="rotationInput($event)"/>
+          <div class="rotate-controls" role="group" aria-label="Girar y voltear capa">
+            <button type="button" class="secondary" (click)="rotateBy(-90)" aria-label="Girar 90 grados a la izquierda"><lm-icon name="rotate-left"/>−90°</button>
+            <button type="button" class="secondary" (click)="rotateBy(90)" aria-label="Girar 90 grados a la derecha"><lm-icon name="rotate"/>+90°</button>
+            <button type="button" class="secondary" (click)="reflectLayer('x')" aria-label="Voltear horizontal" [attr.aria-pressed]="store.selected()?.flipX"><lm-icon name="flip"/>Horizontal</button>
+            <button type="button" class="secondary" (click)="reflectLayer('y')" aria-label="Voltear vertical" [attr.aria-pressed]="store.selected()?.flipY"><lm-icon name="flip-vertical"/>Vertical</button>
+          </div>
+          <p class="photo-help">Desliza horizontalmente sobre el lienzo para girar esta capa. Las demás no cambian.</p>
+        }@else if(tool==='crop'){
+          <div class="crop-head"><strong>{{dimensions(p)}}</strong><button type="button" class="reset-value" (click)="cropAspect(p.width,p.height);cropValues.set([0,0,0,0]);store.cancelPreview()">Restablecer</button></div>
+          <div class="crop-presets" role="group" aria-label="Proporción del recorte"><button class="secondary" (click)="cropAspect(1,1)">1:1</button><button class="secondary" (click)="cropAspect(4,5)">4:5</button><button class="secondary" (click)="cropAspect(16,9)">16:9</button><button class="secondary" (click)="cropAspect(9,16)">9:16</button></div>
+          <div class="crop-fields">@for(label of cropNames;track label;let i=$index){<label>{{label}} <output>{{cropValues()[i]}}%</output><input type="range" min="0" max="49" [attr.aria-label]="'Recorte '+label" [value]="cropValues()[i]" (input)="cropInput(i,$event)"/></label>}</div>
+          <p class="photo-help">El recorte modifica el lienzo, no los píxeles de tus capas. Se puede deshacer.</p>
+        }@else if(tool==='looks'){
+          <p class="photo-help">Elige un estilo editable. Sustituye los ajustes de esta capa; los originales se conservan.</p>
+          <div class="looks-list" role="group" aria-label="Estilos de imagen">@for(look of presets;track look.id){<button type="button" class="look-item" [attr.aria-pressed]="activeLook(look.edits)" (click)="chooseLook(look.edits)"><lm-look-preview [layer]="selectedRaster()" [edits]="look.edits"/>{{look.name}}</button>}</div>
+        }@else{
+          @if(tool==='curves'){<div class="curve-preview"><svg viewBox="0 0 100 100" aria-label="Curva tonal de la capa" role="img"><path d="M25 0V100M50 0V100M75 0V100M0 25H100M0 50H100M0 75H100" stroke="var(--line)" fill="none"/><path d="M0 100L100 0" stroke="var(--muted)" stroke-dasharray="2 3" fill="none"/><polyline [attr.points]="curvePoints()" stroke="var(--primary)" stroke-width="2" fill="none"/></svg></div>}
+          <div class="parameter-tabs" role="group" aria-label="Parámetro seleccionado">@for(param of activeParams();track param.key;let idx=$index){<button type="button" [attr.aria-pressed]="parameterIndex()===idx" (click)="parameterIndex.set(idx)">{{param.name}}</button>}</div>
+          @if(parameter();as param){<div class="value-row"><label for="photo-slider">{{param.name}}</label><output>{{photoValue()>0?'+':''}}{{photoValue()}}</output><button class="reset-value" type="button" (click)="resetPhoto()">Restablecer</button></div><input class="photo-slider" id="photo-slider" type="range" [attr.aria-label]="param.name" [min]="photoLimits()[0]" [max]="photoLimits()[1]" [value]="photoValue()" (input)="photoInput($event)"/>}
+          <p class="photo-help">@if(tool==='selective'){Ajusta el centro y el radio de una zona suave de esta capa. }Desliza sobre la imagen: horizontal para ajustar y vertical para cambiar parámetro. Dos dedos para ampliar.</p>
+        }
+        <div class="photo-actions"><button type="button" class="secondary" (click)="finishPhoto(false)"><lm-icon name="close"/> Cancelar</button><button type="button" class="primary" (click)="finishPhoto(true)"><lm-icon name="check"/> Aplicar</button></div>
+      </section>
+    }@else{
+    <nav class="editor-bottom" aria-label="Herramientas de edición">
+      <button type="button" [disabled]="!editablePhoto()||store.busy()" (click)="startPhoto('looks')"><lm-icon name="image"/><span>Estilos</span></button>
+      <button type="button" [disabled]="store.busy()" (click)="openSheet('tools')"><lm-icon name="adjust"/><span>Herramientas</span></button>
+      <button type="button" (click)="openSheet('layers')" [disabled]="store.busy()"><lm-icon name="layers"/><span>Capas <small>{{p.layers.length}}</small></span></button>
+      <button type="button" class="bottom-export" (click)="openSheet('export')" [disabled]="store.busy()"><lm-icon name="export"/><span>Exportar</span></button>
+    </nav>
+    }
+  }@else{
+    <div class="editor-state" role="status"><div class="loading-mark"></div><h1>Preparando proyecto</h1><p>Un momento…</p></div>
+  }
+</div>
+
+@switch(sheet()){
+  @case('tools'){
+    <lm-sheet title="Herramientas" (closed)="closeSheet()">
+      <div class="tool-palette">
+        <div class="palette-context"><lm-icon name="layers"/><div><small>Capa activa</small><strong>{{store.selected()?.name??'Sin selección'}}</strong></div>@if(store.selected()?.locked){<lm-icon name="lock"/>}</div>
+        <section class="tool-section" aria-label="Herramientas de fotografía">
+          <h3>Fotografía</h3>
+          @if(!editablePhoto()){<p class="muted palette-hint">Selecciona una imagen visible y desbloqueada en Capas.</p>}
+          <div class="photo-tool-grid">
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('light')" aria-label="Mejorar foto"><lm-icon name="tune-photo"/><span>Mejorar foto</span></button>
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('detail')" aria-label="Detalle"><lm-icon name="detail"/><span>Detalle</span></button>
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('curves')" aria-label="Curvas"><lm-icon name="curve"/><span>Curvas</span></button>
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('white')" aria-label="Balance de blancos"><lm-icon name="white-balance"/><span>Balance de blancos</span></button>
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('selective')" aria-label="Luz selectiva"><lm-icon name="selective"/><span>Luz selectiva</span></button>
+            <button type="button" [disabled]="!editablePhoto()" (click)="startPhoto('vignette')" aria-label="Viñeta"><lm-icon name="vignette"/><span>Viñeta</span></button>
+          </div>
+        </section>
+        <section class="tool-section" aria-label="Herramientas de composición">
+          <h3>Composición y capas</h3>
+          <div class="photo-tool-grid">
+            <button type="button" (click)="startPhoto('crop')" aria-label="Recortar"><lm-icon name="crop"/><span>Recortar</span></button>
+            <button type="button" [disabled]="!editableLayer()" (click)="startPhoto('rotate')" aria-label="Girar capa"><lm-icon name="rotate"/><span>Girar capa</span></button>
+            <button type="button" [disabled]="!store.selected()" (click)="openSheet('inspector')" aria-label="Ajustar"><lm-icon name="transform"/><span>Transformar</span></button>
+            <button type="button" [disabled]="!canAdd()" (click)="openSheet('add')" aria-label="Añadir"><lm-icon name="layer-add"/><span>Añadir capa</span></button>
+            <button type="button" (click)="openSheet('canvas')" aria-label="Lienzo"><lm-icon name="shape"/><span>Lienzo</span></button>
+          </div>
+        </section>
+      </div>
+    </lm-sheet>
+  }
+  @case('add'){
+    <lm-sheet title="Añadir capa" (closed)="closeSheet()">
+      <div class="stack"><p class="muted">Combina imágenes PNG, JPEG o WebP, texto y formas en tu composición.</p>
+        <button type="button" class="add-option" [disabled]="!canAdd()" (click)="image()"><span class="option-icon"><lm-icon name="image"/></span><span><strong>Imagen</strong><small>Elige un archivo de tu dispositivo</small></span><lm-icon name="plus"/></button>
+        <button type="button" class="add-option" [disabled]="!canAdd()" (click)="add('text')"><span class="option-icon"><lm-icon name="text"/></span><span><strong>Texto</strong><small>Tipografía, tamaño y color editables</small></span><lm-icon name="plus"/></button>
+        <div class="sheet-row two"><button type="button" class="secondary shape-choice" [disabled]="!canAdd()" (click)="add('rectangle')"><span class="rect-preview"></span> Rectángulo</button><button type="button" class="secondary shape-choice" [disabled]="!canAdd()" (click)="add('ellipse')"><span class="ellipse-preview"></span> Elipse</button></div>
+        <small>Hasta 12 capas por proyecto. Las imágenes se guardan de forma local.</small>
+      </div>
+    </lm-sheet>
+  }
+  @case('layers'){<lm-sheet title="Capas de la composición" (closed)="closeSheet()"><lm-layers (addRequested)="openSheet('add')"/></lm-sheet>}
+  @case('inspector'){<lm-sheet title="Ajustar capa" (closed)="closeSheet()"><lm-inspector/></lm-sheet>}
+  @case('canvas'){
+    <lm-sheet title="Configurar lienzo" (closed)="closeSheet()">
+      <div class="stack">
+        <div class="sheet-row two">
+          <label class="label">Ancho (px)<input class="input" type="text" inputmode="numeric" aria-label="Ancho del lienzo" [value]="canvasWidth()" (change)="canvasDimension('width',$event)" (keydown.enter)="blur($event)"/></label>
+          <label class="label">Alto (px)<input class="input" type="text" inputmode="numeric" aria-label="Alto del lienzo" [value]="canvasHeight()" (change)="canvasDimension('height',$event)" (keydown.enter)="blur($event)"/></label>
+        </div>
+        <div class="sheet-row three">
+          <button type="button" class="secondary" [class.active]="canvasWidth()===1080&&canvasHeight()===1080" (click)="canvasPreset(1080,1080)">1:1</button>
+          <button type="button" class="secondary" [class.active]="canvasWidth()===1080&&canvasHeight()===1920" (click)="canvasPreset(1080,1920)">9:16</button>
+          <button type="button" class="secondary" [class.active]="canvasWidth()===1920&&canvasHeight()===1080" (click)="canvasPreset(1920,1080)">16:9</button>
+        </div>
+        @if(!canvasValid()){<p class="field-error" role="alert">El lienzo admite hasta 8192 px por lado y 20 megapíxeles.</p>}
+        <p class="muted">Las capas conservan su tamaño y se recentran. Los elementos fuera del lienzo no se eliminan.</p>
+        <h3>Fondo</h3><div class="sheet-row two">
+          <button type="button" class="secondary" [class.active]="canvasBackground()===null" [attr.aria-pressed]="canvasBackground()===null" (click)="canvasBackground.set(null)"><span class="checker-swatch"></span> Transparente</button>
+          <button type="button" class="secondary" [class.active]="canvasBackground()!==null" [attr.aria-pressed]="canvasBackground()!==null" (click)="canvasBackground.set('#FFFFFF')">Color sólido</button>
+        </div>
+        @if(canvasBackground()!==null){
+          <div class="swatches" role="group" aria-label="Color de fondo">@for(c of palette;track c){<button type="button" [style.background]="c" [class.chosen]="canvasBackground()===c" [attr.aria-pressed]="canvasBackground()===c" [attr.aria-label]="'Fondo '+c" (click)="canvasBackground.set(c)"></button>}</div>
+          <label class="label">Color personalizado<input class="input" type="text" maxlength="7" aria-label="Color hexadecimal del fondo" [value]="canvasBackground()" (change)="color('canvas',$event)" (keydown.enter)="blur($event)"/></label>
+        }
+        <button type="button" class="secondary full" [class.active]="snapping()" [attr.aria-pressed]="snapping()" (click)="toggleSnapping()"><lm-icon name="check"/> Ajuste magnético {{snapping()?'activo':'inactivo'}}</button>
+        <button atrButton type="button" class="primary full" [disabled]="!canvasValid()||store.busy()" (click)="changeCanvas()">Aplicar al lienzo</button>
+      </div>
+    </lm-sheet>
+  }
+  @case('export'){
+    <lm-sheet title="Exportar composición" (closed)="closeSheet()">
+      <div class="stack">
+        <div class="format-grid" role="group" aria-label="Formato de imagen">
+          <button type="button" class="format-choice" [class.active]="format()==='png'" [attr.aria-pressed]="format()==='png'" [disabled]="store.busy()" (click)="format.set('png')"><strong>PNG</strong><small>Sin pérdida · conserva alfa</small></button>
+          <button type="button" class="format-choice" [class.active]="format()==='jpeg'" [attr.aria-pressed]="format()==='jpeg'" [disabled]="store.busy()" (click)="format.set('jpeg')"><strong>JPEG</strong><small>Archivo compacto · fondo opaco</small></button>
+        </div>
+        <h3>Tamaño de salida</h3>
+        <div class="sheet-row three">
+          <button type="button" class="secondary" [class.active]="exportWidth()===store.project()?.width&&exportHeight()===store.project()?.height" [disabled]="store.busy()" (click)="exportPreset(1)">Original</button>
+          <button type="button" class="secondary" [disabled]="store.busy()" (click)="exportPreset(.5)">50%</button>
+          <button type="button" class="secondary" [disabled]="!presetAllowed(2)||store.busy()" (click)="exportPreset(2)">200%</button>
+        </div>
+        <div class="sheet-row two">
+          <label class="label">Ancho (px)<input class="input" type="text" inputmode="numeric" aria-label="Ancho de exportación" [value]="exportWidth()" [disabled]="store.busy()" (change)="exportDimension('width',$event)" (keydown.enter)="blur($event)"/></label>
+          <label class="label">Alto (px)<input class="input" type="text" inputmode="numeric" aria-label="Alto de exportación" [value]="exportHeight()" [disabled]="store.busy()" (change)="exportDimension('height',$event)" (keydown.enter)="blur($event)"/></label>
+        </div>
+        <button type="button" class="secondary full" [class.active]="exportAspect()" [attr.aria-pressed]="exportAspect()" [disabled]="store.busy()" (click)="toggleExportAspect()"><lm-icon [name]="exportAspect()?'lock':'unlock'"/> Mantener proporción</button>
+        @if(!exportAspect()){<p class="notice">Un tamaño con proporción distinta puede deformar la imagen.</p>}
+        @if(!exportValid()){<p class="field-error" role="alert">Límite de salida: 8192 px por lado y 20 megapíxeles.</p>}
+        @if(format()==='jpeg'){
+          <div class="row-between"><h3>Calidad JPEG</h3><strong>{{quality()}}%</strong></div><input class="quality" type="range" min="40" max="100" step="1" aria-label="Calidad JPEG" [value]="quality()" [style.--fill]="((quality()-40)/60*100)+'%'" [disabled]="store.busy()" (input)="updateQuality($event)"/>
+          @if(store.project()?.background===null){
+            <h3>Fondo para JPEG</h3><p class="muted">JPEG no admite transparencia. Los espacios transparentes se rellenarán con este color.</p>
+            <div class="swatches" role="group" aria-label="Fondo JPEG">@for(c of palette;track c){<button type="button" [style.background]="c" [class.chosen]="matte()===c" [attr.aria-label]="'Relleno JPEG '+c" [attr.aria-pressed]="matte()===c" [disabled]="store.busy()" (click)="matte.set(c)"></button>}</div>
+            <label class="label">Color personalizado<input class="input" type="text" maxlength="7" aria-label="Color hexadecimal de fondo JPEG" [value]="matte()" [disabled]="store.busy()" (change)="color('matte',$event)" (keydown.enter)="blur($event)"/></label>
+          }@else{<p class="notice">Se conservará el fondo sólido del lienzo.</p>}
+        }@else if(store.project()?.background===null){<p class="notice">PNG conservará las zonas transparentes de tu composición.</p>}
+        <div class="backup"><h3>Guardar como proyecto editable</h3><p class="muted">Conserva todas las capas y las imágenes originales en un archivo para volver a editar o trasladar la composición.</p><button type="button" class="secondary full" [disabled]="store.busy()" (click)="backup()"><lm-icon name="folder"/> Exportar copia de proyecto</button></div>
+      </div>
+    <div sheet-footer><button atrButton size="large" type="button" class="primary full" [loading]="store.busy()" [disabled]="!exportValid()||store.busy()" (click)="saveImage()"><lm-icon name="export"/> Exportar {{format()==='png'?'PNG':'JPEG'}}</button></div>
+    </lm-sheet>
+  }
+  @case('rename'){
+    <lm-sheet title="Nombre del proyecto" (closed)="closeSheet()"><div class="stack">
+      <label class="label">Nombre<input class="input" type="text" maxlength="70" aria-label="Nombre del proyecto" [value]="draftName()" (input)="renameInput($event)" (keydown.enter)="rename()"/></label>
+      <button atrButton type="button" class="primary full" [disabled]="!draftName().trim()" (click)="rename()">Guardar nombre</button>
+    </div></lm-sheet>
+  }
+  @case('zoom'){
+    <lm-sheet title="Zoom y vista" (closed)="closeSheet()"><div class="stack">
+      <p class="muted">El zoom y el desplazamiento solo cambian la vista de edición. La imagen se exporta al tamaño que elijas.</p>
+      <div class="zoom-control"><button type="button" class="icon-btn" aria-label="Alejar" (click)="stage?.zoomOut()"><lm-icon name="minus"/></button><strong>{{stage?.zoomPercent()??100}}%</strong><button type="button" class="icon-btn" aria-label="Acercar" (click)="stage?.zoomIn()"><lm-icon name="plus"/></button></div>
+      <button atrButton type="button" class="primary full" (click)="stage?.resetView();closeSheet()"><lm-icon name="fit"/> Ajustar a pantalla</button>
+      <small>En el lienzo puedes pellizcar para acercar y alejar. Activa Mover vista si quieres desplazar sin mover una capa.</small>
+    </div></lm-sheet>
+  }
+  @case('save-error'){
+    <lm-sheet title="Aún no se guardó" (closed)="closeSheet()"><div class="stack"><p>Tu proyecto sigue abierto. Reintenta guardarlo antes de salir para conservar los cambios.</p><button atrButton type="button" class="primary full" (click)="store.retry();closeSheet()">Reintentar guardado</button><button type="button" class="secondary full" (click)="closeSheet()">Seguir editando</button></div></lm-sheet>
+  }
+}

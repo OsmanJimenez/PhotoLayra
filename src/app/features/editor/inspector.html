@@ -1,0 +1,67 @@
+<section class="inspector" aria-label="Ajustes de capa">
+  <header class="inspector-title"><h2>Propiedades</h2><small>Edición precisa</small></header>
+  @if(store.selected();as l){
+    <label class="label">Nombre de capa<input class="input" type="text" maxlength="100" [value]="l.name" [disabled]="store.busy()" (change)="name(l,$event)" (keydown.enter)="enter($event)"/></label>
+    @if(l.locked){
+      <div class="notice locked"><lm-icon name="lock"/>Esta capa está bloqueada.</div>
+      <button atrButton appearance="outlined" type="button" class="secondary full" [disabled]="store.busy()" (click)="edit(l,{locked:false})"><lm-icon name="unlock"/> Desbloquear</button>
+    }@else{
+      <div class="property-heading"><h3>Transformar</h3><button type="button" class="mini-toggle" aria-label="Mantener proporción" [attr.aria-pressed]="keepAspect()" [class.active]="keepAspect()" (click)="toggleAspect()"><lm-icon [name]="keepAspect()?'lock':'unlock'"/></button></div>
+      <div class="number-grid">
+        @for(field of fields;track field.key){
+          <label class="label" [class.wide]="field.key==='rotation'">{{field.label}}<span class="numeric"><input type="text" inputmode="decimal" [attr.aria-label]="field.label" [value]="value(l,field.key)" [disabled]="store.busy()" (change)="number(l,field.key,$event)" (keydown.enter)="enter($event)"/><span aria-hidden="true">{{field.unit}}</span></span></label>
+        }
+      </div>
+      <div class="alignment-label"><h3>Alinear al lienzo</h3><small>Según los bordes de la capa</small></div>
+      <div class="alignment-grid" role="group" aria-label="Alineación al lienzo">
+        @for(anchor of alignments;track anchor.key){
+          <button atrButton appearance="outlined" type="button" class="alignment-action" [disabled]="store.busy()" [attr.aria-label]="anchor.label" [attr.title]="anchor.label" (click)="align(l,anchor.key)"><lm-icon [name]="anchor.icon"/><span>{{anchor.short}}</span></button>
+        }
+      </div>
+      <div class="transform-actions">
+        <button type="button" class="secondary" [disabled]="store.busy()" aria-label="Centrar capa" (click)="center(l)"><lm-icon name="fit"/><span>Centrar</span></button>
+        <button type="button" class="secondary" [disabled]="store.busy()" aria-label="Girar 90 grados" (click)="edit(l,{rotation:l.rotation+90})"><lm-icon name="rotate"/><span>90°</span></button>
+        <button type="button" class="secondary" [disabled]="store.busy()" aria-label="Voltear horizontal" [attr.aria-pressed]="l.flipX" [class.active]="l.flipX" (click)="edit(l,{flipX:!l.flipX})"><lm-icon name="flip"/><span>Voltear H</span></button>
+        <button type="button" class="secondary" [disabled]="store.busy()" aria-label="Voltear vertical" [attr.aria-pressed]="l.flipY" [class.active]="l.flipY" (click)="edit(l,{flipY:!l.flipY})"><lm-icon name="flip" class="vertical"/><span>Voltear V</span></button>
+      </div>
+      <div class="property-heading"><h3>Opacidad</h3><span class="numeric percent"><input aria-label="Opacidad en porcentaje" type="text" inputmode="decimal" [value]="value(l,'opacityPercent')" [disabled]="store.busy()" (change)="number(l,'opacityPercent',$event)" (keydown.enter)="enter($event)"/><span aria-hidden="true">%</span></span></div>
+      <input class="opacity" type="range" min="0" max="100" step="1" aria-label="Ajustar opacidad" [value]="l.opacity*100" [style.--fill]="l.opacity*100+'%'" [disabled]="store.busy()" (input)="slide(l,$event)" (change)="finishPreview()" (blur)="finishPreview()"/>
+      @if(l.kind==='raster'){<button type="button" class="secondary full blend-toggle" aria-label="Modo de fusión" [attr.aria-expanded]="blendOpen()" [disabled]="store.busy()" (click)="blendOpen.set(!blendOpen())">Fusión: {{blendLabel(l.blend)}} <lm-icon [name]="blendOpen()?'up':'down'"/></button>@if(blendOpen()){<div class="segments two" role="group" aria-label="Modos de fusión">@for(mode of blendModes;track mode.value){<button type="button" class="secondary" [attr.aria-pressed]="l.blend===mode.value" [class.active]="l.blend===mode.value" (click)="blend(l,mode.value)">{{mode.label}}</button>}</div>}}
+      @if(l.kind==='text'){
+        <h3 class="rule">Texto</h3>
+        <label class="label">Contenido<textarea aria-label="Contenido de texto" class="input" rows="3" maxlength="250" [value]="l.text" [disabled]="store.busy()" (input)="text(l,$event)" (change)="finishPreview()" (blur)="finishPreview()"></textarea></label>
+        <label class="label">Tamaño de letra<span class="numeric"><input aria-label="Tamaño de letra" type="text" inputmode="decimal" [value]="value(l,'fontSize')" [disabled]="store.busy()" (change)="number(l,'fontSize',$event)" (keydown.enter)="enter($event)"/><span aria-hidden="true">px</span></span></label>
+        <div class="label">Tipografía<div class="segments" role="group" aria-label="Tipografía">
+          <button type="button" class="secondary" [class.active]="l.fontFamily==='sans-serif'" [attr.aria-pressed]="l.fontFamily==='sans-serif'" (click)="edit(l,{fontFamily:'sans-serif'})" [disabled]="store.busy()">Sistema</button>
+          <button type="button" class="secondary serif" [class.active]="l.fontFamily==='serif'" [attr.aria-pressed]="l.fontFamily==='serif'" (click)="edit(l,{fontFamily:'serif'})" [disabled]="store.busy()">Serif</button>
+          <button type="button" class="secondary mono" [class.active]="l.fontFamily==='monospace'" [attr.aria-pressed]="l.fontFamily==='monospace'" (click)="edit(l,{fontFamily:'monospace'})" [disabled]="store.busy()">Mono</button>
+        </div></div>
+        <div class="label">Estilo<div class="segments two" role="group" aria-label="Grosor de texto">
+          <button type="button" class="secondary" [class.active]="l.fontWeight===400" [attr.aria-pressed]="l.fontWeight===400" (click)="edit(l,{fontWeight:400})" [disabled]="store.busy()">Regular</button>
+          <button type="button" class="secondary bold" [class.active]="l.fontWeight===700" [attr.aria-pressed]="l.fontWeight===700" (click)="edit(l,{fontWeight:700})" [disabled]="store.busy()">Negrita</button>
+        </div></div>
+        <div class="label">Alineación<div class="segments" role="group" aria-label="Alineación">
+          <button type="button" class="secondary" [class.active]="l.align==='left'" [attr.aria-pressed]="l.align==='left'" (click)="edit(l,{align:'left'})" [disabled]="store.busy()">Izq.</button>
+          <button type="button" class="secondary" [class.active]="l.align==='center'" [attr.aria-pressed]="l.align==='center'" (click)="edit(l,{align:'center'})" [disabled]="store.busy()">Centro</button>
+          <button type="button" class="secondary" [class.active]="l.align==='right'" [attr.aria-pressed]="l.align==='right'" (click)="edit(l,{align:'right'})" [disabled]="store.busy()">Der.</button>
+        </div></div>
+      }
+      @if(l.kind==='shape'){
+        <h3 class="rule">Forma</h3><div class="segments two" role="group" aria-label="Tipo de forma">
+          <button type="button" class="secondary" [class.active]="l.shape==='rectangle'" [attr.aria-pressed]="l.shape==='rectangle'" [disabled]="store.busy()" (click)="edit(l,{shape:'rectangle'})">Rectángulo</button>
+          <button type="button" class="secondary" [class.active]="l.shape==='ellipse'" [attr.aria-pressed]="l.shape==='ellipse'" [disabled]="store.busy()" (click)="edit(l,{shape:'ellipse'})">Elipse</button>
+        </div>
+      }
+      @if(l.kind!=='raster'){
+        <h3>Color</h3>
+        <div class="color-grid" role="group" aria-label="Paleta">
+          @for(c of palette;track c){<button type="button" [style.background]="c" [class.chosen]="l.color.toUpperCase()===c" [attr.aria-label]="'Color '+c" [attr.aria-pressed]="l.color.toUpperCase()===c" [disabled]="store.busy()" (click)="swatch(l,c)"></button>}
+        </div>
+        <label class="label">Color personalizado<input aria-label="Color hexadecimal de capa" class="input" type="text" maxlength="7" [value]="l.color" [disabled]="store.busy()" (change)="color(l,$event)" (keydown.enter)="enter($event)"/></label>
+      }
+      <button type="button" class="secondary full reset" [disabled]="store.busy()" (click)="resetTransform(l)">Restablecer giro y opacidad</button>
+    }
+  }@else{
+    <div class="empty-inspector"><lm-icon name="adjust"/><p>Selecciona una capa en el lienzo o en el panel de capas para editarla.</p></div>
+  }
+</section>
