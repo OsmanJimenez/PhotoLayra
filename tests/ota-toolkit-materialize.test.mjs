@@ -46,6 +46,7 @@ test('CI materializes exact FusaTour verifier and signed negative fixture genera
   const js=fs.readFileSync(src,'utf8');
   assert.match(js,/\['mismatch',mismatch,'0\.1\.3',3\]/);
   assert.match(js,/\['wrong-catalog',wrongCatalogue,'0\.1\.4',4\]/);
+  assert.match(js,/\['wrong-icon-pack',wrongIcons,'0\.1\.5',5\]/);
   assert.match(js,/badWeb=new Map\(web\)/);
   const syntax=spawnSync(process.execPath,['--check',src],{encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
   const java=fs.readFileSync(path.join(root,'android/app/src/main/java/dev/osmanjimenez/fusatour/ota/OtaTransport.java'),'utf8');
