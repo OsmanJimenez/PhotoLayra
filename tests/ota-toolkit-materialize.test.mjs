@@ -36,3 +36,20 @@ test('FusaTour alternate host, repo, product, schema or native code cannot mater
   finally{fs.rmSync(d,{recursive:true,force:true});}
  }
 });
+
+test('CI materializes exact FusaTour verifier and signed negative fixture generator', {skip:process.env.GITHUB_ACTIONS!=='true',timeout:120000},()=>{
+ const d=fs.mkdtempSync(path.join(os.tmpdir(),'ota-fusa-verified-'));
+ try{
+  fs.writeFileSync(path.join(d,'ota-product.json'),JSON.stringify(fusa));
+  const r=run(d,{PHOTOLAYRA_OTA_ENABLED:'true'});assert.equal(r.status,0,r.stderr);
+  const root=path.join(d,'.ota-runtime/generated'),src=path.join(root,'scripts/prepare-ota-fixtures.mjs');
+  const js=fs.readFileSync(src,'utf8');
+  assert.match(js,/\['mismatch',mismatch,'0\.1\.3',3\]/);
+  assert.match(js,/\['wrong-catalog',wrongCatalogue,'0\.1\.4',4\]/);
+  assert.match(js,/badWeb=new Map\(web\)/);
+  const syntax=spawnSync(process.execPath,['--check',src],{encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
+  const java=fs.readFileSync(path.join(root,'android/app/src/main/java/dev/osmanjimenez/fusatour/ota/OtaTransport.java'),'utf8');
+  assert.match(java,/https:\/\/fusatour\.osmanjimenez\.dev\/updates\/manifest\.json/);
+  assert.match(java,/OsmanJimenez\/FusaTour_2\.0\/releases\/download\//);
+ }finally{fs.rmSync(d,{recursive:true,force:true});}
+});
