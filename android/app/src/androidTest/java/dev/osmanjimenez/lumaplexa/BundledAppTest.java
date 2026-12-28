@@ -262,7 +262,14 @@ public class BundledAppTest {
             click(scenario,".quick-photo");
             waitSystemPicker();
             selectOnlyPhoto();
-            waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('.project-title')?.innerText.includes('QA-native-source'))");
+            // Android Photo Picker may deliberately redact the original display name to a numeric ID.
+            // Verify the actual selected raster by size/layer, then explicitly give the export a name.
+            waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('.status-size')?.innerText.includes('64 × 64 px'))&&document.querySelector('.editor-bottom button:nth-child(3)')?.innerText.includes('1')");
+            click(scenario,".project-title");
+            waitFor(scenario,"Boolean(document.querySelector('lm-sheet input'))");
+            assertEquals("true",eval(scenario,"(()=>{const input=document.querySelector('lm-sheet input');input.value='QA-native-export';input.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"));
+            click(scenario,"lm-sheet .primary");
+            waitFor(scenario,"document.querySelector('.project-title')?.innerText.includes('QA-native-export')&&!document.querySelector('lm-sheet')");
             click(scenario,".bottom-export");
             waitFor(scenario,"Boolean(document.querySelector('lm-sheet .primary')) && document.querySelector('lm-sheet').innerText.includes('Guardar PNG')");
             click(scenario,"lm-sheet .primary");
@@ -270,7 +277,7 @@ public class BundledAppTest {
             while(SystemClock.elapsedRealtime()<deadline&&exported==null) {
                 try(var cursor=resolver.query(collection,new String[]{MediaStore.MediaColumns._ID},
                     MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.DISPLAY_NAME+" LIKE ? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
-                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-source%"} ,null)) {
+                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-export%"} ,null)) {
                     if(cursor!=null&&cursor.moveToFirst())exported=android.content.ContentUris.withAppendedId(collection,cursor.getLong(0));
                 }
                 if(exported==null)SystemClock.sleep(400);

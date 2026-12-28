@@ -38,6 +38,7 @@ adb logcat -c
 adb shell am instrument -w -r dev.osmanjimenez.lumaplexa.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/lumaplexa-instrumentation.log"
 adb logcat -d > "$RUNNER_TEMP/lumaplexa-logcat.log" || true
 adb exec-out run-as dev.osmanjimenez.lumaplexa cat files/native-failure.png > "$RUNNER_TEMP/lumaplexa-native-failure.png" 2>/dev/null || rm -f "$RUNNER_TEMP/lumaplexa-native-failure.png"
-grep -Eq 'OK \(1 test\)' "$RUNNER_TEMP/lumaplexa-instrumentation.log"
+grep -Eq 'OK \(2 tests\)' "$RUNNER_TEMP/lumaplexa-instrumentation.log"
+! grep -Eq 'Capacitor.*(methodData:|\"data\":\"iVBOR)' "$RUNNER_TEMP/lumaplexa-logcat.log"
 ! grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' "$RUNNER_TEMP/lumaplexa-instrumentation.log"
 echo 'Android: smoke real ejecutado en AOSP API 35.' >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
