@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_apk:
-        description: Publicar APK beta debug y espejo Store versionado (solo main)
+        description: Publicar APK beta firmada por el propietario y espejo Store (solo main)
         required: true
         type: boolean
         default: false
@@ -29,6 +29,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck && npm test
+      - name: Verify OTA hardening source and signing scripts (not runtime activation)
+        run: bash -n scripts/sign-beta.sh scripts/publish-beta.sh scripts/test-capgo-hardening.sh scripts/test-owner-signing-fixture.sh && bash scripts/test-capgo-hardening.sh
       - name: Install Chromium for real browser QA
         run: npx playwright-core install chromium --with-deps
       - name: Run editor and persistence E2E
@@ -71,8 +73,7 @@ jobs:
 
   android:
     # PR runs a private debug build for instrumentation; never uploads a public APK.
-    # Outside PRs an APK requires explicit boolean dispatch flag or dedicated build/android push.
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -91,7 +92,62 @@ jobs:
       - run: npm run typecheck && npm test && npm run android:sync
       - name: Assemble and inspect internal debug APK and instrumentation
         run: bash scripts/verify-android-ci.sh
+      - name: Verify exact re-signing with disposable nonpublishable QA certificate
+        run: bash scripts/test-owner-signing-fixture.sh
       - name: Real AOSP runtime smoke (mandatory)
+        run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photolayra-android-qa-logs
+          path: |
+            ${{ runner.temp }}/lumaplexa-emulator.log
+            ${{ runner.temp }}/lumaplexa-instrumentation.log
+            ${{ runner.temp }}/lumaplexa-logcat.log
+            ${{ runner.temp }}/lumaplexa-native-failure.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+  android-owner-beta:
+    # Protected owner-signing environment: never available to pull_request jobs.
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
+    environment: photolayra-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release opt-in and exact main before accessing owner signing secrets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_STABLE_BETA_ENABLED: ${{ vars.ANDROID_STABLE_BETA_ENABLED }}
+        run: |
+          set -euo pipefail
+          [[ "$ANDROID_STABLE_BETA_ENABLED" == true ]] || { echo 'Stable beta disabled until owner provisioning and backup warning.' >&2; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]] || { echo 'Build must target exact main.' >&2; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Install Android SDK from official archive
+        run: bash scripts/install-android-ci.sh
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm test && npm run android:sync
+      - name: Assemble and inspect internal debug APK and instrumentation
+        run: bash scripts/verify-android-ci.sh
+      - name: Re-sign exact APK and instrumentation with persistent owner certificate
+        env:
+          ANDROID_STABLE_BETA_ENABLED: ${{ vars.ANDROID_STABLE_BETA_ENABLED }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash scripts/sign-beta.sh
+      - name: Real signed AOSP runtime smoke (mandatory)
         run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -108,14 +164,16 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
         with:
           name: photolayra-beta-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/photolayra-owner-signing.json
           if-no-files-found: error
           retention-days: 3
 
   publish-beta:
     # No release on main push or PR. Explicit opt-in via dedicated build/android push or manual main flag, same exact main commit, both QA green.
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true) || (github.event_name == 'push' && github.ref == 'refs/heads/build/android')
-    needs: [web, android]
+    needs: [web, android-owner-beta]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -136,4 +194,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH_APK: 'true'
+          ANDROID_STABLE_BETA_ENABLED: ${{ vars.ANDROID_STABLE_BETA_ENABLED }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: bash scripts/publish-beta.sh
