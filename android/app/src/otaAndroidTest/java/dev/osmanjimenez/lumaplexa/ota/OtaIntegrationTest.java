@@ -6,7 +6,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.os.ParcelFileDescriptor;
+import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.InputDevice;
@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import dev.osmanjimenez.lumaplexa.BuildConfig;
 import dev.osmanjimenez.lumaplexa.MainActivity;
+import dev.osmanjimenez.lumaplexa.OtaQaBackupProbe;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -151,10 +152,6 @@ public class OtaIntegrationTest {
             }
         }return false;
     }
-    private byte[] shell(String cmd)throws IOException{
-        ParcelFileDescriptor fd=inst.getUiAutomation().executeShellCommand(cmd);
-        return readAll(new ParcelFileDescriptor.AutoCloseInputStream(fd));
-    }
     private byte[] backup(ActivityScenario<MainActivity> s)throws Exception{
         tap(s,".bottom-export");
         waitFor(s,"!!document.querySelector('lm-sheet .backup button')");
@@ -163,9 +160,11 @@ public class OtaIntegrationTest {
         while(SystemClock.elapsedRealtime()<end){if(tapSystemSave()){clicked=true;break;}SystemClock.sleep(300);}
         assertTrue("ACTION_CREATE_DOCUMENT Save clicked",clicked);
         waitFor(s,"document.body.innerText.includes('Respaldo guardado')");
-        String found=new String(shell("find /sdcard/Download /sdcard/Documents -maxdepth 2 -type f -name '"+NAME+".lumaplexa.json' 2>/dev/null"),StandardCharsets.UTF_8).trim();
-        assertTrue("Actual saved backup found: "+found,found.matches("/sdcard/(Download|Documents)/[A-Za-z0-9_./-]+[.]lumaplexa[.]json"));
-        byte[] bytes=shell("cat '"+found+"'");
+        AtomicReference<Uri> chosen=new AtomicReference<>();
+        s.onActivity(a->chosen.set(OtaQaBackupProbe.take(a)));
+        assertNotNull("Actual SAF document URI",chosen.get());
+        byte[] bytes=readAll(inst.getTargetContext().getContentResolver().openInputStream(chosen.get()));
+        assertTrue("Actual saved backup bytes",bytes.length>100);
         JSONObject json=new JSONObject(new String(bytes,StandardCharsets.UTF_8));JSONObject project=json.getJSONObject("manifest").getJSONObject("project");
         assertEquals(NAME,project.getString("name"));assertEquals(64,project.getInt("width"));assertEquals(64,project.getInt("height"));
         JSONObject assets=json.getJSONObject("data");
@@ -193,18 +192,18 @@ public class OtaIntegrationTest {
         assertEquals(PackageManager.PERMISSION_GRANTED,inst.getTargetContext().checkSelfPermission(Manifest.permission.INTERNET));
         try(FixtureServer server=new FixtureServer();ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){
             goGallery(s);connectFixture(s,server);createProject(s);
-            byte[] saved=backup(s);
+            byte[] saved=backup(s);System.out.println("OTA QA actual SAF backup bytes/alpha verified");
             // Use native Back to close the export and editor safely; existing project must survive.
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);SystemClock.sleep(400);
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);goGallery(s);goSettings(s);
-            server.mode=FixtureServer.Mode.TAMPER_MANIFEST;tap(s,"[data-ota-check]");
+            System.out.println("OTA QA invalid manifest");server.mode=FixtureServer.Mode.TAMPER_MANIFEST;tap(s,"[data-ota-check]");
             waitFor(s,"document.body.innerText.includes('No hay una actualización firmada compatible')&&!!document.querySelector('[data-ota-check]')");
             status(s);assertEquals("true",eval(s,"window.__otaStatus.revision===0&&!window.__otaStatus.pending"));
-            server.mode=FixtureServer.Mode.TAMPER_BUNDLE;tap(s,"[data-ota-check]");
+            System.out.println("OTA QA tampered ciphertext");server.mode=FixtureServer.Mode.TAMPER_BUNDLE;tap(s,"[data-ota-check]");
             waitFor(s,"!!document.querySelector('[data-ota-download]')");tap(s,"[data-ota-download]");
             waitFor(s,"document.body.innerText.includes('No se pudo descargar o validar')&&!!document.querySelector('[data-ota-check]')");
             status(s);assertEquals("true",eval(s,"window.__otaStatus.revision===0&&!window.__otaStatus.pending"));
-            server.mode=FixtureServer.Mode.GOOD;tap(s,"[data-ota-check]");
+            System.out.println("OTA QA good signed stage or replay");server.mode=FixtureServer.Mode.GOOD;tap(s,"[data-ota-check]");
             waitFor(s,"!!document.querySelector('[data-ota-download]')");tap(s,"[data-ota-download]");
             waitFor(s,"!!document.querySelector('[data-ota-activate]')");
             status(s);assertEquals("true",eval(s,"window.__otaStatus.revision===1&&window.__otaStatus.pending&&!window.__otaStatus.activationRequested&&!document.querySelector('meta[name=photolayra-ota-fixture]')"));
@@ -218,7 +217,7 @@ public class OtaIntegrationTest {
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);goGallery(s);
             // Reload retained all IndexedDB bytes; restore the actual SAF backup after update.
             restore(s,saved);inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);goGallery(s);goSettings(s);connectFixture(s,server);
-            server.mode=FixtureServer.Mode.BAD;tap(s,"[data-ota-check]");
+            System.out.println("OTA QA signed bad readiness fixture");server.mode=FixtureServer.Mode.BAD;tap(s,"[data-ota-check]");
             waitFor(s,"!!document.querySelector('[data-ota-download]')");tap(s,"[data-ota-download]");
             waitFor(s,"!!document.querySelector('[data-ota-activate]')");
             tap(s,"[data-ota-activate]");

@@ -115,6 +115,7 @@ public final class PhotoLayraOtaPlugin extends Plugin {
                 call.resolve(new JSObject().put("available",true).put("version",manifest.version)
                         .put("revision",manifest.revision).put("bytes",manifest.bytes).put("token",offer.token));
             } catch(OtaManifestVerifier.Rejected e){
+                fixtureDiagnostic("check",e);
                 unavailable(call,"OTA_NO_COMPATIBLE_SIGNED_UPDATE");
             } catch(Exception e){unavailable(call,"OTA_CHECK_FAILED");}
         });
@@ -168,6 +169,7 @@ public final class PhotoLayraOtaPlugin extends Plugin {
                 // is a distinct, explicit action after frontend Store.flush/close.
                 call.resolve(new JSObject().put("scheduled",true).put("revision",revision));
             } catch(Exception e) {
+                fixtureDiagnostic("prepare",e);
                 // If candidate install succeeded, keep reserved state even if
                 // persistence failed; reconcile local record or quarantine revision.
                 if(prior!=null&&!installedCandidate)try{ledger.abandonBeforeSchedule(revision,prior);}catch(Exception ignored){}
@@ -196,9 +198,19 @@ public final class PhotoLayraOtaPlugin extends Plugin {
                     throw new IOException("local schedule failed");
                 call.resolve(new JSObject().put("activated",true).put("revision",state.scheduledRevision));
             }catch(Exception e){
+                fixtureDiagnostic("activate",e);
                 call.reject("No se pudo activar la actualización preparada.","OTA_ACTIVATE_FAILED");
             }
         });
+    }
+
+    private static void fixtureDiagnostic(String stage,Exception e){
+        if(!BuildConfig.PHOTOLAYRA_OTA_FIXTURE)return;
+        String message=e.getMessage();
+        if(message==null)message="";
+        message=message.replaceAll("https?://[^ ]+","[url]").replaceAll("[A-Za-z0-9_+/=-]{40,}","[redacted]");
+        if(message.length()>200)message=message.substring(0,200);
+        android.util.Log.i("PhotoLayraOtaFixture",stage+": "+e.getClass().getSimpleName()+": "+message);
     }
 
     private OtaRevisionLedger.State reconcile()throws Exception{
