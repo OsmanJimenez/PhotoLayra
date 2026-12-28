@@ -3,6 +3,17 @@ package dev.osmanjimenez.lumaplexa;
 import android.Manifest;
 import android.app.Instrumentation;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.os.Build;
+import android.os.Environment;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.io.File;
 import java.io.FileOutputStream;
 import android.view.MotionEvent;
@@ -161,4 +172,140 @@ public class BundledAppTest {
 
         }
     }
+    private void collectNodes(AccessibilityNodeInfo node, ArrayList<AccessibilityNodeInfo> nodes) {
+        if (node == null) return;
+        nodes.add(node);
+        for (int i=0;i<node.getChildCount();i++) collectNodes(node.getChild(i), nodes);
+    }
+    private String waitSystemPicker() throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+18000;
+        while(SystemClock.elapsedRealtime()<deadline) {
+            AccessibilityNodeInfo root=inst.getUiAutomation().getRootInActiveWindow();
+            if(root!=null) {
+                String pkg=String.valueOf(root.getPackageName());
+                if(pkg.contains("providers.media")||pkg.contains("photopicker")||pkg.contains("documentsui"))return pkg;
+            }
+            SystemClock.sleep(400);
+        }
+        fail("Android system photo/document picker did not appear");
+        return "";
+    }
+    private void selectOnlyPhoto() throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+23000;
+        String dump="";
+        while(SystemClock.elapsedRealtime()<deadline) {
+            AccessibilityNodeInfo root=inst.getUiAutomation().getRootInActiveWindow();
+            ArrayList<AccessibilityNodeInfo> nodes=new ArrayList<>();collectNodes(root,nodes);
+            ArrayList<AccessibilityNodeInfo> images=new ArrayList<>();
+            StringBuilder description=new StringBuilder();
+            for(AccessibilityNodeInfo node:nodes) {
+                String id=String.valueOf(node.getViewIdResourceName()), cls=String.valueOf(node.getClassName());
+                String label=String.valueOf(node.getContentDescription())+" "+String.valueOf(node.getText());
+                description.append(id).append(" ").append(cls).append(" ").append(label).append("\n");
+                String lower=(id+" "+label).toLowerCase(Locale.ROOT);
+                boolean matches=lower.contains("qa-native-source") || lower.contains("icon_thumbnail") ||
+                    lower.contains("photo_picker_item") || (lower.contains("photo")&&cls.contains("ImageView")&&!lower.contains("camera"));
+                if(matches&&node.isVisibleToUser())images.add(node);
+            }
+            for(AccessibilityNodeInfo node:images) {
+                AccessibilityNodeInfo target=node;
+                for(int i=0;i<5&&target!=null&&!target.isClickable();i++)target=target.getParent();
+                if(target!=null&&target.isClickable()&&target.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+            }
+            dump=description.toString();
+            SystemClock.sleep(500);
+        }
+        System.out.println("Photo picker accessibility: "+dump);
+        fail("No selectable photo thumbnail found in system picker");
+    }
+
+    @Test public void scopedPhotoPickerGalleryExportAndShare() throws Exception {
+        // The AOSP CI is API 35. MediaStore seed is synthetic, owned by the app;
+        // tests do not inject file data through the WebView for this flow.
+        assertTrue(Build.VERSION.SDK_INT>=29);
+        var app=inst.getTargetContext();
+        assertEquals(PackageManager.PERMISSION_DENIED,app.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE));
+        assertEquals(PackageManager.PERMISSION_DENIED,app.checkSelfPermission("android.permission.READ_MEDIA_IMAGES"));
+        assertEquals(PackageManager.PERMISSION_DENIED,app.checkSelfPermission("android.permission.MANAGE_EXTERNAL_STORAGE"));
+        assertEquals(PackageManager.PERMISSION_DENIED,app.checkSelfPermission("android.permission.ACCESS_MEDIA_LOCATION"));
+        ContentResolver resolver=app.getContentResolver();
+        Uri collection=MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        ContentValues row=new ContentValues();
+        row.put(MediaStore.MediaColumns.DISPLAY_NAME,"QA-native-source.png");
+        row.put(MediaStore.MediaColumns.MIME_TYPE,"image/png");
+        row.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/PhotoLayraQA");
+        row.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri source=resolver.insert(collection,row);
+        assertNotNull(source);
+        Bitmap sample=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
+        sample.eraseColor(0x8066AACC);
+        try(OutputStream out=resolver.openOutputStream(source,"w")) {
+            assertNotNull(out);assertTrue(sample.compress(Bitmap.CompressFormat.PNG,100,out));
+        }finally{sample.recycle();}
+        ContentValues published=new ContentValues();published.put(MediaStore.MediaColumns.IS_PENDING,0);
+        assertEquals(1,resolver.update(source,published,null,null));
+        Uri exported=null;
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            waitFor(scenario,"location.origin==='https://localhost' && !!document.querySelector('.quick-photo')");
+            // Confirm optional first launch can be skipped and stays skipped on recreation.
+            if("true".equals(eval(scenario,"Boolean(document.querySelector('.first-use-skip'))"))) {
+                click(scenario,".first-use-skip");
+                waitFor(scenario,"!document.querySelector('.first-use') && localStorage.getItem('photolayra:first-use:v1')==='seen'");
+                scenario.recreate();
+                waitFor(scenario,"!!document.querySelector('.quick-photo') && !document.querySelector('.first-use')");
+            }
+            // Real picker cancellation is not denial and does not create a project or loop.
+            click(scenario,".quick-photo");
+            waitSystemPicker();
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitFor(scenario,"!!document.querySelector('.quick-photo') && !document.querySelector('.quick-photo').disabled && !document.querySelector('.photo-issue')");
+            click(scenario,".quick-photo");
+            waitSystemPicker();
+            selectOnlyPhoto();
+            waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('.project-title')?.innerText.includes('QA-native-source'))");
+            click(scenario,".bottom-export");
+            waitFor(scenario,"Boolean(document.querySelector('lm-sheet .primary')) && document.querySelector('lm-sheet').innerText.includes('Guardar PNG')");
+            click(scenario,"lm-sheet .primary");
+            long deadline=SystemClock.elapsedRealtime()+24000;
+            while(SystemClock.elapsedRealtime()<deadline&&exported==null) {
+                try(var cursor=resolver.query(collection,new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.DISPLAY_NAME+" LIKE ? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
+                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-source%"} ,null)) {
+                    if(cursor!=null&&cursor.moveToFirst())exported=android.content.ContentUris.withAppendedId(collection,cursor.getLong(0));
+                }
+                if(exported==null)SystemClock.sleep(400);
+            }
+            assertNotNull("Export must be published to MediaStore Pictures/PhotoLayra",exported);
+            try(InputStream input=resolver.openInputStream(exported)) {
+                Bitmap png=BitmapFactory.decodeStream(input);
+                assertNotNull(png);assertEquals(64,png.getWidth());assertEquals(64,png.getHeight());
+                assertEquals("Soft alpha must survive native save",128,android.graphics.Color.alpha(png.getPixel(32,32)));
+                png.recycle();
+            }
+            // A backup export uses the real system document selector and cancel is safe.
+            click(scenario,"lm-sheet .backup button");
+            waitSystemPicker();
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitFor(scenario,"location.hash.includes('/editor/')&&Boolean(document.querySelector('lm-sheet .backup button'))&&!document.querySelector('lm-sheet .backup button').disabled");
+            click(scenario,"lm-sheet [sheet-footer] button.secondary.full");
+            // Specific actual chooser; if selector changes the below package assertion fails rather than claiming success.
+            long shareDeadline=SystemClock.elapsedRealtime()+12000;
+            boolean chooser=false;
+            while(SystemClock.elapsedRealtime()<shareDeadline) {
+                AccessibilityNodeInfo node=inst.getUiAutomation().getRootInActiveWindow();
+                if(node!=null && !String.valueOf(node.getPackageName()).equals(app.getPackageName())) {
+                    String pkg=String.valueOf(node.getPackageName());
+                    if(pkg.equals("android")||pkg.contains("intentresolver")){chooser=true;break;}
+                }
+                SystemClock.sleep(300);
+            }
+            assertTrue("Android share chooser",chooser);
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitFor(scenario,"location.hash.includes('/editor/')&&!!document.querySelector('.bottom-export')");
+        } finally {
+            if(exported!=null)resolver.delete(exported,null,null);
+            resolver.delete(source,null,null);
+        }
+    }
+
 }

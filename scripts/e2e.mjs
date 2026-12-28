@@ -6,6 +6,26 @@ async function pageFor(opts){const p=await browser.newPage(opts);p.on('pageerror
 const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();async function fit(p,key){assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),key);}
 async function load(p,file,name){await p.locator('lm-gallery input[type=file]').first().setInputFiles({name,mimeType:'image/png',buffer:readFileSync(file)});await p.getByRole('button',{name:'Exportar',exact:true}).waitFor({timeout:20000});}
 try{
+ // First launch education, explicit skip, picker cancellation and voluntary retry.
+ const intro=await pageFor({viewport:{width:320,height:568},colorScheme:'dark'});
+ await intro.goto(url);await intro.getByRole('heading',{name:'Tus fotos, bajo tu control'}).waitFor();
+ await fit(intro,'first-use education on 320px');await intro.getByText('No necesitas dar acceso a toda tu galería.',{exact:false}).waitFor();
+ assert.equal(await intro.getByRole('button',{name:'Ahora no',exact:true}).count(),1);
+ const [cancelled]=await Promise.all([intro.waitForEvent('filechooser'),click(intro,'Abrir una foto')]);
+ await cancelled.setFiles([]);await intro.getByRole('heading',{name:'Tus fotos, bajo tu control'}).waitFor({state:'hidden'});
+ assert.equal(await intro.locator('.photo-issue,.project-card').count(),0);
+ await intro.reload();await intro.getByRole('button',{name:/Desde una foto/}).waitFor();
+ assert.equal(await intro.getByRole('heading',{name:'Tus fotos, bajo tu control'}).count(),0);
+ const [retried]=await Promise.all([intro.waitForEvent('filechooser'),intro.getByRole('button',{name:/Desde una foto/}).click()]);
+ await retried.setFiles('marketing/fixtures/paisaje.png');await intro.getByRole('button',{name:'Exportar',exact:true}).waitFor({timeout:20000});
+ await intro.close();
+ const skipped=await pageFor({viewport:{width:390,height:660}});
+ await skipped.goto(url);await skipped.getByRole('heading',{name:'Tus fotos, bajo tu control'}).waitFor();await click(skipped,'Ahora no');
+ await skipped.getByRole('heading',{name:'Tus fotos, bajo tu control'}).waitFor({state:'hidden'});await skipped.reload();
+ await skipped.getByRole('button',{name:/Desde una foto/}).waitFor();
+ assert.equal(await skipped.getByRole('heading',{name:'Tus fotos, bajo tu control'}).count(),0);
+ await click(skipped,'Nuevo lienzo');await skipped.getByRole('dialog',{name:'Nuevo lienzo'}).waitFor();await skipped.close();
+ console.log('PASS first-use optional education, skip persists, picker cancellation is not denial, explicit photo retry and limited canvas access.');
  const p=await pageFor({viewport:{width:390,height:660},acceptDownloads:true,colorScheme:'light'});
  await p.goto(url);await p.getByRole('heading',{name:'Proyectos'}).waitFor();await fit(p,'empty gallery');await p.locator('lm-gallery input[type=file]').first().setInputFiles({name:'bad.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});await p.getByText(/Solo admitimos|archivo vacío/i).waitFor();assert.equal(await p.locator('.project-card').count(),0);await p.getByRole('button',{name:'Cerrar aviso'}).click();
  await load(p,'marketing/fixtures/large-alpha.png','Alta resolución.png');await p.locator('.status-size').filter({hasText:'4000 × 3000 px'}).waitFor();await click(p,'Exportar');const [png]=await Promise.all([p.waitForEvent('download'),p.getByRole('dialog').getByRole('button',{name:'Exportar PNG',exact:true}).click()]);const file=readFileSync(await png.path());assert.equal(file.readUInt32BE(16),4000);assert.equal(file.readUInt32BE(20),3000);

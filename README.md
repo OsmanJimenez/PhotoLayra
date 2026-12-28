@@ -44,3 +44,8 @@ La pre-release contiene `PhotoLayra-<version>-debug.apk`, `.sha256`, `apk-manife
 
 ### Store como espejo seguro
 Tras la primera pre-release y verificación HTTPS, Store puede fijar la URL del asset **PhotoLayra-store.zip**, commit, versión y SHA-256 de su manifiesto, verificar bytes y descomprimir únicamente dentro de la ruta histórica `/apps/lumaplexa/`. Así mantiene origen, identidad, datos locales y enlaces sin mantener una segunda fuente. Esta integración pertenece a Apps Factory y se aprueba en su propio PR; deja la ruta anterior intacta hasta entonces. No usar una URL supuesta para APK: el catálogo solo enlaza un archivo público descargado y verificado realmente.
+
+## Archivos Android y primera apertura (1.4)
+La guía inicial es opcional y puedes continuar sin abrir una foto. El selector AndroidX PickVisualMedia usa Photo Picker o fallback de documentos del sistema (API 26+), sin pedir acceso amplio, preservando bytes originales PNG/JPEG/WebP con límite de 16 MB. Cancelar no es rechazar permiso; si el proveedor no concede acceso a una URI seleccionada, puedes elegir otra o reintentar. En Android 10+ la imagen exportada se escribe mediante MediaStore en Pictures/PhotoLayra; en API 26–28 se elige destino con ACTION_CREATE_DOCUMENT. Las copias JSON editables usan ACTION_CREATE_DOCUMENT en todas las versiones. Compartir imágenes usa FileProvider y caché privada. No se cambia aplicación, origen ni esquema IndexedDB. No requiere permiso de Internet en 1.4.
+
+No desinstales una beta firmada con clave distinta sin guardar y verificar antes respaldos editables. Ver [plan LiveUpdate y firma](docs/liveupdate.md); OTA no se activa ni se publica una beta nueva en esta etapa sin firma y QA.

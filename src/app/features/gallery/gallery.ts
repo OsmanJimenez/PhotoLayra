@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { AtralumeButton } from '@osmanjimenez/atralume/button';
 import { Store } from '../../core/store';
+import { pickImage } from '../../core/files';
+import { onboardingSeen, completeOnboarding, photoPickerIssue } from './onboarding';
+import type { PhotoPickerIssue } from './onboarding';
 import { LIMITS } from '../../domain/index';
 import { Icon } from '../../shared/icon';
 import { Sheet } from '../../shared/sheet';
@@ -41,8 +45,26 @@ const numberFormat = new Intl.NumberFormat('es-CO');
           <div class="loading-state" role="status"><span class="spinner"></span>Abriendo tus proyectos…</div>
         }
       } @else {
+        @if(!onboardingComplete()){
+          <section class="first-use" aria-labelledby="first-use-title">
+            <div class="first-use-intro">
+              <span class="first-use-badge"><lm-icon name="lock"/> Edición local</span>
+              <h2 id="first-use-title">Tus fotos, bajo tu control</h2>
+              <p>Empieza cuando quieras. No necesitas dar acceso a toda tu galería.</p>
+            </div>
+            <ul class="first-use-list">
+              <li><lm-icon name="image"/><div><strong>Fotos</strong><p>Elige una imagen desde el selector de tu dispositivo. Solo usamos el archivo que seleccionas.</p></div></li>
+              <li><lm-icon name="export"/><div><strong>Guardar y compartir</strong><p>Exporta una imagen o una copia editable de tu proyecto. Conserva una copia antes de desinstalar la aplicación.</p></div></li>
+              <li><lm-icon name="settings"/><div><strong>Internet</strong><p>{{native ? 'Editar no requiere conexión. Las actualizaciones en vivo, cuando estén habilitadas, necesitan Internet para consultar y descargar versiones.' : 'La web se carga desde Internet; la edición y tus proyectos permanecen en este dispositivo.'}}</p></div></li>
+            </ul>
+            <div class="first-use-actions">
+              <button atrButton type="button" class="primary" [disabled]="store.busy() || picking()" (click)="openPhoto(photo)"><lm-icon name="image"/>Abrir una foto</button>
+              <button atrButton type="button" appearance="text" class="first-use-skip" (click)="finishOnboarding()">Ahora no</button>
+            </div>
+          </section>
+        }
         <section class="quick-start" aria-label="Crear o importar proyecto">
-          <button type="button" class="quick-photo" [disabled]="store.busy()" (click)="photo.click()">
+          <button type="button" class="quick-photo" [disabled]="store.busy() || picking()" (click)="openPhoto(photo)">
             <span class="quick-icon"><lm-icon name="image"/></span>
             <span><strong>Desde una foto</strong><small>Abre y mejora una imagen · PNG, JPG, WebP</small></span><span class="arrow" aria-hidden="true">›</span>
           </button>
@@ -51,7 +73,16 @@ const numberFormat = new Intl.NumberFormat('es-CO');
             <span><strong>Importar respaldo</strong><small>Proyecto editable</small></span><span class="arrow" aria-hidden="true">›</span>
           </button>
         </section>
-        @if(store.busy()){<div class="processing" role="status"><span class="spinner"></span>Preparando proyecto…</div>}
+        @if(photoIssue();as issue){
+          <section class="photo-issue" aria-label="No se pudo abrir la imagen">
+            <div><strong>{{issue.title}}</strong><p>{{issue.detail}}</p></div>
+            <div class="photo-issue-actions">
+              <button atrButton appearance="outlined" type="button" [disabled]="store.busy() || picking()" (click)="openPhoto(photo)">Reintentar selección</button>
+              <button atrButton appearance="text" type="button" (click)="photoIssue.set(null)">Continuar sin foto</button>
+            </div>
+          </section>
+        }
+        @if(store.busy() || picking()){<div class="processing" role="status"><span class="spinner"></span>{{picking()?'Seleccionando imagen…':'Preparando proyecto…'}}</div>}
         @if(store.items().length === 0){
           <section class="welcome compact-welcome">
             <lm-icon name="layers"/><h2>Un lienzo, muchas posibilidades</h2>
@@ -164,6 +195,13 @@ const numberFormat = new Intl.NumberFormat('es-CO');
     .top {padding-bottom:0;min-height:52px}.home-heading{display:grid;gap:1px;min-width:0}.home-brand{font-size:13px;font-weight:700;color:var(--primary)}@media(min-width:900px){.home-brand{display:none}}
     .top-create {white-space:nowrap;font-size:13px;padding-inline:10px}
     .top-create lm-icon {width:20px;height:20px}
+    .first-use{display:grid;gap:14px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+    .first-use-intro{display:grid;gap:5px}.first-use-intro h2{font-size:20px;line-height:1.2;margin:0;color:var(--text)}.first-use-intro p,.first-use-list p,.photo-issue p{font-size:13px;color:var(--muted);line-height:1.45;margin:0}
+    .first-use-badge{display:flex;align-items:center;gap:5px;font-weight:700;font-size:12px;color:var(--primary);margin-bottom:3px}.first-use-badge lm-icon{width:17px;height:17px}
+    .first-use-list{list-style:none;display:grid;gap:10px;padding:0;margin:0}
+    .first-use-list li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:9px;align-items:start}.first-use-list lm-icon{width:34px;height:34px;background:var(--soft);color:var(--primary);border-radius:8px}.first-use-list lm-icon svg{max-width:21px;max-height:21px}.first-use-list strong{font-size:13px;display:block;margin-bottom:2px;color:var(--text)}
+    .first-use-actions,.photo-issue-actions{display:flex;flex-wrap:wrap;gap:8px}.first-use-actions button,.photo-issue-actions button{min-height:48px;white-space:normal}.first-use-actions .primary{flex:1;justify-content:center}.first-use-skip{color:var(--muted)}
+    .photo-issue{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.photo-issue strong{display:block;font-size:14px;margin-bottom:4px}
     .quick-start {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .quick-start button {position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;padding:12px 10px;border-radius:12px;min-height:108px;background:var(--surface);color:var(--text);border:1px solid var(--line);overflow:hidden}
     .quick-start .quick-photo {background:var(--soft);border-color:color-mix(in srgb,var(--primary) 17%,var(--line))}
@@ -229,6 +267,10 @@ export class Gallery implements OnDestroy {
   readonly limits = LIMITS;
   readonly presets = PRESETS;
   readonly backgrounds = [{label:'Transparente', color:null},{label:'Blanco',color:'#ffffff'},{label:'Negro',color:'#000000'}] as const;
+  readonly native = Capacitor.isNativePlatform();
+  readonly onboardingComplete = signal(onboardingSeen());
+  readonly picking = signal(false);
+  readonly photoIssue = signal<PhotoPickerIssue | null>(null);
   readonly query = signal('');
   readonly page = signal(0);
   readonly mode = signal<SheetMode>(null);
@@ -284,8 +326,25 @@ export class Gallery implements OnDestroy {
     event.preventDefault();if(!this.validSize())return;
     const id=await this.store.create(this.name(),this.width(),this.height(),this.background());if(id)this.open(id);
   }
+  finishOnboarding():void { completeOnboarding();this.onboardingComplete.set(true); }
+  async openPhoto(input:HTMLInputElement):Promise<void> {
+    if(this.store.busy() || this.picking())return;
+    this.finishOnboarding();
+    this.photoIssue.set(null);
+    if(!this.native){input.click();return;}
+    this.picking.set(true);
+    try {
+      const file=await pickImage();
+      if(!file)return; // Returning from the selector without a file is cancellation, not denial.
+      const id=await this.store.createFromFile(file);if(id)this.open(id);
+    } catch(error) {
+      const issue=photoPickerIssue(error);
+      this.photoIssue.set(issue);this.store.show(issue.title);
+    } finally {this.picking.set(false);}
+  }
   async pickFile(event:Event,kind:'photo'|'backup'):Promise<void> {
     const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';if(!file)return;
+    if(kind==='photo'){this.finishOnboarding();this.photoIssue.set(null);}
     const id=kind==='photo'?await this.store.createFromFile(file):await this.store.importProject(file);if(id)this.open(id);
   }
   async rename(event:Event,id:string):Promise<void> { event.preventDefault();if(!this.name().trim())return;await this.store.rename(id,this.name());this.close(); }

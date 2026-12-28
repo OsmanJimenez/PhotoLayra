@@ -2,6 +2,7 @@ import {ChangeDetectionStrategy,Component,ElementRef,HostListener,OnDestroy,OnIn
 import {ActivatedRoute,Router} from '@angular/router';
 import {AtralumeButton} from '@osmanjimenez/atralume/button';
 import {Store} from '../../core/store';
+import {isAndroidFileAccess,pickImage,type SaveDestination} from '../../core/files';
 import {Icon} from '../../shared/icon';
 import {Sheet} from '../../shared/sheet';
 import {LIMITS,validateColor,validateCanvasSize,validateExportSize,PHOTO_DEFAULTS,PHOTO_PRESETS,photoBounds,patchPhoto,photoDefaults,normalizeRotation,type PhotoKey,type PhotoEdits} from '../../domain/index';
@@ -31,6 +32,7 @@ type Dimension='width'|'height';
 })
 export class Editor implements OnInit,OnDestroy{
   readonly store=inject(Store);
+  readonly nativeFiles=isAndroidFileAccess();readonly picking=signal(false);
   private readonly route=inject(ActivatedRoute);private readonly router=inject(Router);
   readonly photoTool=signal<PhotoTool|null>(null);readonly comparing=signal(false);readonly parameterIndex=signal(0);
   readonly cropValues=signal([0,0,0,0]);readonly cropNames=['Izquierda','Arriba','Derecha','Abajo'];
@@ -54,7 +56,7 @@ export class Editor implements OnInit,OnDestroy{
   readonly palette=['#FFFFFF','#171923','#FFDD9C','#71BFA3','#A69AFF','#B5D8F0'];
   readonly saveLabel=computed(()=>this.store.saveState()==='saved'?'Guardado':this.store.saveState()==='saving'?'Guardando…':'No guardado');
   readonly saveError=computed(()=>this.store.saveState()==='error');
-  readonly canAdd=computed(()=>!!this.store.project()&&this.store.project()!.layers.length<LIMITS.maxLayers&&!this.store.busy());
+  readonly canAdd=computed(()=>!!this.store.project()&&this.store.project()!.layers.length<LIMITS.maxLayers&&!this.store.busy()&&!this.picking());
   @ViewChild(Stage) stage?:Stage;
   @ViewChild('imagePicker',{static:true}) imagePicker!:ElementRef<HTMLInputElement>;
   private routeSubscription?:ReturnType<ActivatedRoute['paramMap']['subscribe']>;
@@ -130,9 +132,14 @@ export class Editor implements OnInit,OnDestroy{
     if(this.store.busy()&&this.sheet()==='export')return;
     this.store.commitPreview();this.sheet.set(null);
   }
-  image(){
+  async image(){
     if(!this.canAdd())return;
-    this.sheet.set(null);this.imagePicker.nativeElement.click();
+    this.sheet.set(null);
+    if(!this.nativeFiles){this.imagePicker.nativeElement.click();return;}
+    this.picking.set(true);
+    try{const file=await pickImage();if(file)await this.store.addFile(file);}
+    catch(e){this.store.show(e instanceof Error?e.message:'No pudimos abrir la foto. Vuelve a elegirla.');}
+    finally{this.picking.set(false);}
   }
   async file(e:Event){
     const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';
@@ -199,9 +206,9 @@ export class Editor implements OnInit,OnDestroy{
     if(!name){this.store.show('Escribe un nombre para el proyecto.');return;}
     this.store.renameCurrent(name);this.sheet.set(null);
   }
-  async saveImage(){
+  async saveImage(destination:SaveDestination='save'){
     if(!this.exportValid()||this.store.busy())return;
-    await this.store.exportImage(this.format(),this.exportWidth(),this.exportHeight(),this.matte(),this.quality()/100);
+    await this.store.exportImage(this.format(),this.exportWidth(),this.exportHeight(),this.matte(),this.quality()/100,destination);
   }
   async backup(){if(!this.store.busy())await this.store.exportProject();}
   updateQuality(e:Event){this.quality.set(Number((e.target as HTMLInputElement).value));}

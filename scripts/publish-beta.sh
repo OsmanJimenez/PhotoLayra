@@ -9,6 +9,9 @@ repo="${GITHUB_REPOSITORY:?}"; sha="${GITHUB_SHA:?}"
 [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" == "$sha" ]] || { echo 'Main moved; rerun on current commit. No release published.' >&2; exit 1; }
 version="$(node -p 'require("./package.json").version')"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+# The next native binary requires owner-managed persistent signing and verified editable backup migration.
+# Never publish another ephemeral APK by accident. Replace this guard only with the verified stable release process.
+[[ "$version" == 1.3.0 ]] || { echo "Refusing public beta: stable Android signing and backup migration must be configured for $version." >&2; exit 1; }
 short="${sha:0:12}"; tag="v$version-beta.$short"
 # An existing release is immutable by convention; don't overwrite APKs or move tags.
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then echo "Release $tag already exists; refusing replacement." >&2; exit 1; fi
