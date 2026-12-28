@@ -61,10 +61,10 @@ import metadata from '../../../../app-factory.json';
             <h2 id="updates-title">Actualizaciones</h2>
             <div class="setting-card ota-card">
               <p>Consulta nuevas versiones web de PhotoLayra. Necesitas Internet solo para verificar y descargar el paquete; tus fotos y proyectos permanecen en el dispositivo.</p>
-              <small class="help">Versión web {{version}} · Android {{ota.state()?.version || version}}</small>
+              <small class="help">Versión web {{ota.webVersion() || version}} · Android {{ota.state()?.version || version}}</small>
               @if(ota.state()?.pending){
                 <p>Hay una actualización verificada lista. Conserva un respaldo editable de tus proyectos y reinicia cuando termines de editar.</p>
-                <button atrButton class="primary" type="button" data-ota-activate [disabled]="!!ota.busy()" [loading]="ota.busy()==='activating'" (click)="ota.activate()">Reiniciar y actualizar</button>
+                <button atrButton class="primary" type="button" data-ota-activate [disabled]="!!ota.busy() || ota.activationLocked()" [loading]="ota.busy()==='activating'" (click)="ota.activate()">Reiniciar y actualizar</button>
               }@else if(ota.update();as u){
                 <p>Disponible <strong>{{u.version}}</strong> · {{(u.bytes/1048576).toFixed(1)}} MB</p>
                 <button atrButton class="primary" type="button" data-ota-download [disabled]="!!ota.busy()" [loading]="ota.busy()==='downloading'" (click)="ota.download()">Descargar actualización</button>
@@ -83,7 +83,7 @@ import metadata from '../../../../app-factory.json';
             <div><span>03</span><p><strong>Guarda.</strong> Exporta PNG para mantener transparencia o JPEG para compartir una imagen más ligera.</p></div>
           </div>
         </section>
-        <footer><img src="icon.svg" alt="" width="32" height="32"/><span>PhotoLayra <small>{{version}}</small></span></footer>
+        <footer><img src="icon.svg" alt="" width="32" height="32"/><span>PhotoLayra <small>{{ota.webVersion() || version}}</small></span></footer>
       }
     </div>
   `,

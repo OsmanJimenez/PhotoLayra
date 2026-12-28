@@ -180,8 +180,13 @@ public class OtaIntegrationTest {
         waitFor(s,"location.hash.includes('/editor/')&&document.querySelector('.project-title')?.innerText.includes('"+NAME+" (importado)')&&!!document.querySelector('lm-stage canvas')");
     }
     private void inspectCurrent(ActivityScenario<MainActivity> s,String version)throws Exception{
-        eval(s,"window.__otaCurrent=null;Capacitor.nativePromise('CapacitorUpdater','current',{}).then(v=>window.__otaCurrent=v);true");
-        waitFor(s,"window.__otaCurrent?.bundle?.version?.includes('"+version+"')&&window.__otaCurrent?.bundle?.status==='success'");
+        long deadline=SystemClock.elapsedRealtime()+30000;
+        while(SystemClock.elapsedRealtime()<deadline){
+            eval(s,"window.__otaCurrent=null;Capacitor.nativePromise('CapacitorUpdater','current',{}).then(v=>window.__otaCurrent=v);true");
+            SystemClock.sleep(300);
+            if("true".equals(eval(s,"window.__otaCurrent?.bundle?.version?.includes('"+version+"')&&window.__otaCurrent?.bundle?.status==='success'")))return;
+        }
+        fail("Current healthy verified bundle not observed: "+version);
     }
     private void status(ActivityScenario<MainActivity> s)throws Exception{
         eval(s,"window.__otaStatus=null;Capacitor.nativePromise('PhotoLayraOta','status',{}).then(v=>window.__otaStatus=v);true");
@@ -210,6 +215,7 @@ public class OtaIntegrationTest {
             tap(s,"[data-ota-activate]");
             waitFor(s,"document.querySelector('meta[name=photolayra-ota-fixture]')?.content==='good'&&location.origin==='https://localhost'&&!!document.querySelector('lm-gallery h1,lm-settings h1')");
             inspectCurrent(s,"1.4.1");
+            goSettings(s);waitFor(s,"document.body.innerText.includes(\'Versión web 1.4.1\')&&document.body.innerText.includes(\'Android 1.4.0\')");
             goGallery(s);
             waitFor(s,"Array.from(document.querySelectorAll('.open-project')).some(e=>e.innerText.includes('"+NAME+"'))");
             tap(s,".open-project[aria-label='Abrir "+NAME+"']");

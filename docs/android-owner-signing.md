@@ -7,7 +7,7 @@ La publicación beta debug efímera 1.3.0 tiene un certificado distinto de otras
    `keytool -genkeypair -v -keystore photolayra-release.jks -alias photolayra -keyalg RSA -keysize 3072 -validity 10000`
    Las contraseñas se solicitan interactivamente y se guardan de forma segura. No enviarlas por chat, Git ni documentación. Copia cifrada offline del keystore. No crear una llave nueva en cada build.
 2. Consultar el fingerprint público: `keytool -list -v -keystore photolayra-release.jks -alias photolayra`; copiar el SHA-256 del certificado, no el archivo privado.
-3. GitHub → Settings → Environments → New environment: **photolayra-signing**. Restringir deployment branches a `main` y `build/android`, preferentemente con protección de rama y reglas que eviten cambios no revisados. Los jobs pull_request no acceden a este environment. Revisión manual del environment es opcional y depende de las preferencias del dueño.
+3. GitHub → Settings → Environments → New environment: **photolayra-signing**. Restringir deployment branches a `main`, preferentemente con protección de rama y reglas que eviten cambios no revisados. Los jobs pull_request no acceden a este environment. Revisión manual del environment es opcional y depende de las preferencias del dueño.
 4. En ese environment añadir cuatro **Environment secrets** (el prefijo en GitHub es ANDROID):
    - ANDROID_KEYSTORE_BASE64: bytes del .jks codificados Base64, sin saltos de línea. Desde Linux, con GitHub CLI autenticada y repo exacto: `base64 -w0 photolayra-release.jks | gh secret set ANDROID_KEYSTORE_BASE64 --env photolayra-signing --repo OsmanJimenez/PhotoLayra`. No imprimir/salvar la cadena en Git/chat. En otro sistema usar su Base64 equivalente sin saltos.
    - ANDROID_KEYSTORE_PASSWORD: solicitar por interfaz secret o CLI interactiva.
@@ -15,7 +15,7 @@ La publicación beta debug efímera 1.3.0 tiene un certificado distinto de otras
    - ANDROID_KEY_PASSWORD: contraseña de la clave (no necesariamente la misma que keystore).
    Las variables no deben exponerse a PRs ni workflows de terceros. No usar un token de permisos excesivos.
 5. Settings → Secrets and variables → Actions → Variables: crear variable pública de repositorio **ANDROID_SIGNING_CERT_SHA256** con fingerprint del paso 2, con o sin dos puntos; **ANDROID_STABLE_BETA_ENABLED** inicialmente `false`. Solo establecerla `true` tras configurar la custodia y advertir a quienes tengan una beta previa que comprueben sus respaldos.
-6. La actualización de `build/android` al commit exacto de main o el flag `publish_apk` de workflow dispatch en main dispara la release. No activar una release real hasta haber completado la vía de respaldo y la verificación del certificado. Main push normal sigue publicando solo web.
+6. El flag `publish_apk=true` de workflow dispatch en main exacto es el único disparador de release owner. `build/android` ejecuta únicamente build y QA privadas, sin firma ni publicación. No activar una release real hasta haber completado la vía de respaldo y la verificación del certificado. Main push normal sigue publicando solo web.
 
 ## Validación y publicación
 
