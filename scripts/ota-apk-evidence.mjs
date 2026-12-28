@@ -13,7 +13,7 @@ export function expectedOtaEvidence(env=process.env){
 }
 export function inspectOtaApk(apkPath,env=process.env){
  const expected=expectedOtaEvidence(env);
- const readJson=name=>JSON.parse(execFileSync('unzip',['-p',apkPath,'assets/'+name],{encoding:'utf8',maxBuffer:2*1024*1024}));
+ const readJson=name=>JSON.parse(execFileSync('unzip',['-p',apkPath,'assets/'+name],{encoding:'utf8',maxBuffer:2*1024*1024,env:{PATH:process.env.PATH}}));
  const config=readJson('capacitor.config.json'),plugins=readJson('capacitor.plugins.json');
  if(!Array.isArray(plugins))throw Error('Invalid Capacitor native plugin registry');
  const installed=plugins.some(p=>p.pkg==='@capgo/capacitor-updater');
@@ -25,6 +25,6 @@ export function inspectOtaApk(apkPath,env=process.env){
  // Immutable EC public anchor is compiled into the native plugin's DEX rather than supplied to JS.
  execFileSync('python3',['-c',
   'import sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as z:\n if not any(sys.argv[2].encode() in z.read(n) for n in z.namelist() if n.startswith("classes") and n.endswith(".dex")): raise SystemExit("Native EC trust anchor absent")',
-  apkPath,env.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY],{stdio:'pipe'});
+  apkPath,env.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY],{stdio:'pipe',env:{PATH:process.env.PATH}});
  return expected;
 }

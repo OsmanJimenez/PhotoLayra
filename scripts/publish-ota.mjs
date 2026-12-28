@@ -5,6 +5,7 @@ import {createHash,createPrivateKey,createPublicKey,verify,publicDecrypt,constan
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {zipWeb,readWeb,bundleFixture} from './prepare-ota-fixtures.mjs';
+import {inspectOtaApk} from './ota-apk-evidence.mjs';
 const REPO='OsmanJimenez/PhotoLayra', APP='dev.osmanjimenez.lumaplexa', PTR='refs/heads/ota-manifest/sideload', PUBLIC='https://osmanjimenez.github.io/PhotoLayra/updates/manifest.json';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const hex40=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
@@ -115,13 +116,9 @@ function publish(temp){
  assert(apk.length===meta.apk.bytes&&sha(apk)===meta.apk.sha256,'Owner APK byte mismatch');
  const signer=child(path.join(process.env.ANDROID_HOME,'build-tools/36.0.0/apksigner'),['verify','--print-certs',apkFile]);
  const certs=[...signer.matchAll(/Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})/g)].map(m=>m[1].toLowerCase());assert(certs.length===1&&certs[0]===cert,'Actual APK certificate mismatch');
- const badging=child(path.join(process.env.ANDROID_HOME,'build-tools/36.0.0/aapt'),['dump','badging',apkFile]);assert(badging.includes("package: name='"+APP+"' versionCode='5'"),'Actual native APK size/code mismatch');
- const cfg=JSON.parse(child('unzip',['-p',apkFile,'assets/capacitor.config.json']));
- const updater=cfg.plugins?.CapacitorUpdater;
- assert(updater?.photoLayraLocalOnly===true&&updater.autoUpdate==='off'&&sha(createPublicKey(updater.publicKey).export({type:'pkcs1',format:'der'}))===p.rsaHash,'Actual APK RSA anchor/config mismatch');
- const ecAnchor=(process.env.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY??'');
- const dexNames=child('unzip',['-Z1',apkFile]).split('\n').filter(x=>/^classes(?:[2-9][0-9]*)?\.dex$/.test(x));
- assert(dexNames.length>0&&dexNames.some(name=>execFileSync('unzip',['-p',apkFile,name],{maxBuffer:100*1024*1024,env:{PATH:process.env.PATH}}).includes(Buffer.from(ecAnchor))),'Actual APK EC anchor missing from DEX');
+ const badging=child(path.join(process.env.ANDROID_HOME,'build-tools/36.0.0/aapt'),['dump','badging',apkFile]);assert(badging.includes("package: name='"+APP+"' versionCode='5' versionName='"+meta.version+"'"),'Actual native APK size/code mismatch');
+ const nativeEvidence=inspectOtaApk(apkFile,{PHOTOLAYRA_OTA_ENABLED:'true',PHOTOLAYRA_OTA_CHANNEL:'sideload',PHOTOLAYRA_OTA_RSA_PUBLIC_KEY:process.env.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY,PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY:process.env.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY});
+ assert(JSON.stringify(nativeEvidence)===JSON.stringify(meta.webLiveUpdate),'Actual APK OTA capability differs from release metadata');
  compareNative(meta.commit,commit);
  const zip=zipWeb(readWeb('dist/lumaplexa/browser',{fixture:false}));
  const generated=bundleFixture(zip,version,revision,commit,keys.rsa,keys.ec,Math.floor(Date.now()/1000),29*86400);
@@ -139,7 +136,7 @@ function publish(temp){
  assert(main()===commit&&currentPointer()===old.old,'Main/pointer changed before publication');
  // Git plumbing creates exactly one-file tree on dedicated pointer branch, no working-tree or main writes.
  const blob=git('hash-object','-w',path.join(out,'manifest.json'));
- const tree=execFileSync('git',['mktree'],{input:'100644 blob '+blob+'\tmanifest.json\n',encoding:'utf8'}).trim();
+ const tree=execFileSync('git',['mktree'],{input:'100644 blob '+blob+'\tmanifest.json\n',encoding:'utf8',env:{PATH:process.env.PATH,HOME:process.env.HOME}}).trim();
  const args=['-c','user.name=PhotoLayra OTA','-c','user.email=actions@users.noreply.github.com','commit-tree',tree,'-m','Publish verified OTA r'+revision];if(old.old)args.push('-p',old.old);
  const next=git(...args);assert(hex40(next),'Invalid pointer commit');
  git('push','--force-with-lease='+PTR+':'+old.old,'origin',next+':'+PTR);

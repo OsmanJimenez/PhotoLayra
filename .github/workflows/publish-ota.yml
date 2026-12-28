@@ -71,6 +71,7 @@ jobs:
         run: node scripts/publish-ota.mjs publish
       - name: Build and materialize current Pages from exact signed pointer
         env:
+          GH_TOKEN: ${{ github.token }}
           PHOTOLAYRA_OTA_RSA_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_RSA_PUBLIC_KEY }}
           PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY: ${{ vars.PHOTOLAYRA_OTA_MANIFEST_PUBLIC_KEY }}
         run: |
