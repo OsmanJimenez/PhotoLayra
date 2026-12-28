@@ -360,17 +360,20 @@ for(const [name,pin] of Object.entries(PINS)){
   badWeb.set('index.html',Buffer.from('<!doctype html><html><head><meta charset="utf-8"><meta name="fusatour-ota-fixture" content="bad"><title>QA rollback fixture</title></head><body>QA rollback fixture: no app ready.</body></html>'));
   const bad=zipWeb(badWeb);
   const pack=JSON.parse(web.get('fusa-native-pack.json').toString('utf8'));
-  if(pack.schema!==1||!/^[a-f0-9]{64}$/.test(pack.packVersion))throw Error('FusaTour fixture missing native media pack identity');
+  if(pack.schema!==1||!/^[a-f0-9]{64}$/.test(pack.packVersion)||!/^[a-f0-9]{64}$/.test(pack.iconPackVersion))throw Error('FusaTour fixture missing native media/icon pack identity');
   const mismatchWeb=new Map(web);
-  mismatchWeb.set('fusa-native-pack.json',Buffer.from(JSON.stringify({schema:1,packVersion:pack.packVersion==='0'.repeat(64)?'1'.repeat(64):'0'.repeat(64)})+'\\n'));
+  mismatchWeb.set('fusa-native-pack.json',Buffer.from(JSON.stringify({schema:1,packVersion:pack.packVersion==='0'.repeat(64)?'1'.repeat(64):'0'.repeat(64),iconPackVersion:pack.iconPackVersion})+'\\n'));
   const mismatch=zipWeb(mismatchWeb);
+  const wrongIconWeb=new Map(web);
+  wrongIconWeb.set('fusa-native-pack.json',Buffer.from(JSON.stringify({schema:1,packVersion:pack.packVersion,iconPackVersion:pack.iconPackVersion==='0'.repeat(64)?'1'.repeat(64):'0'.repeat(64)})+'\\n'));
+  const wrongIcons=zipWeb(wrongIconWeb);
   const wrongRefWeb=new Map(web),destinations=JSON.parse(web.get('data/fusatour/destinations.json').toString('utf8'));
   if(!destinations.length)throw Error('FusaTour fixture empty catalogue');
   destinations[0].coverImage='ota-invalid-native-media-file.webp';
   wrongRefWeb.set('data/fusatour/destinations.json',Buffer.from(JSON.stringify(destinations)));
   const wrongCatalogue=zipWeb(wrongRefWeb);`;
   s=exact(s,originalBad,replacementBad,1);
-  s=exact(s,"[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2]]","[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2],['mismatch',mismatch,'0.1.3',3],['wrong-catalog',wrongCatalogue,'0.1.4',4]]",1);
+  s=exact(s,"[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2]]","[['good',good,'0.1.1',1],['bad',bad,'0.1.2',2],['mismatch',mismatch,'0.1.3',3],['wrong-catalog',wrongCatalogue,'0.1.4',4],['wrong-icon-pack',wrongIcons,'0.1.5',5]]",1);
  }
  // Replace all original repo URLs BEFORE generic suffix rules; exact counted anchors
  // above intentionally do not touch the Capgo patch/policy class or hash contexts.
