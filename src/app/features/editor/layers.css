@@ -1,0 +1,24 @@
+:host{display:block;min-width:0}
+.layer-panel{min-width:0;display:flex;flex-direction:column;gap:11px}
+.panel-title{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:2px 0 7px}
+.panel-title h2{font-size:17px}.panel-title small{font-size:11px}.panel-title .icon-btn{background:var(--soft);color:var(--primary)}
+.layer-list{display:grid;gap:5px;min-width:0;max-height:min(49dvh,440px);overflow-y:auto;overscroll-behavior:contain}
+.layer-row{border:1px solid var(--line);border-radius:9px;display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;align-items:center;background:var(--surface);min-width:0;overflow:hidden}
+.layer-row.active{border-color:var(--primary);background:var(--soft)}
+.layer-row.is-hidden:not(.active){background:var(--raised)}
+.layer-choice{min-width:0;display:flex;align-items:center;gap:7px;min-height:56px;border:0;padding:7px;background:transparent;color:var(--text);text-align:left}
+.layer-caption{min-width:0;display:grid;gap:2px}
+.layer-caption strong,.layer-caption small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer-caption strong{font-size:13px}.layer-caption small{font-size:10px}
+.layer-toggle{display:grid;place-items:center;min-width:48px;min-height:48px;padding:0;background:transparent;border:0;border-radius:7px;color:var(--muted)}
+.layer-toggle[aria-pressed=true]{color:var(--primary);background:color-mix(in srgb,var(--soft) 60%,transparent)}
+.layer-toggle lm-icon,.layer-actions lm-icon{width:20px;height:20px}
+.layer-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;min-width:0}
+.layer-actions button{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:50px;min-width:0;padding:4px 2px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font-size:10px}
+.layer-actions .remove:not(:disabled){color:var(--danger)}
+.empty-layers{display:grid;justify-items:center;text-align:center;gap:10px;padding:22px 4px}
+.empty-layers p{color:var(--muted);font-size:13px}
+.empty-layers>lm-icon{width:52px;height:52px;border-radius:12px;background:var(--soft);color:var(--primary)}
+
+:host-context(lm-sheet) .panel-title h2{display:none}
+:host-context(lm-sheet) .panel-title{padding-top:0}

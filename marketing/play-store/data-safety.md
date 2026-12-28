@@ -1,0 +1,6 @@
+# Seguridad de datos (borrador)
+Las imágenes, capas, texto, ajustes, miniaturas y proyectos que el usuario selecciona permanecen en IndexedDB, sin cifrado propio adicional. No requiere cuenta, no transmite el contenido ni incorpora anuncios o analítica. La vista web Store en Cloudflare Pages y la vista independiente en GitHub Pages reciben metadatos de conexión habituales, no imágenes del editor. Importar un archivo requiere selección voluntaria, no acceso amplio a almacenamiento.
+
+Android utiliza caché privada al exportar y compartir a un destino seleccionado. Puede retener copias temporales hasta una limpieza posterior a 24h; borrar caché/datos o desinstalar elimina copias locales, pero no archivos guardados o compartidos aparte. El permiso VIBRATE es para feedback táctil y no se declara Internet en el APK final. Backup automático Android deshabilitado. La copia editable es JSON local sin cifrado, solo se comparte por acción del usuario. El reporte de soporte no recopila proyectos automáticamente.
+
+Políticas: Store /privacidad/lumaplexa/ y web independiente /PhotoLayra/privacidad/, contacto público en la ficha Store del producto. Revisar formulario antes de publicación; no enviado.

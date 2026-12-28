@@ -1,0 +1,139 @@
+name: PhotoLayra · Web, Android QA y beta
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_apk:
+        description: Publicar APK beta debug y espejo Store versionado (solo main)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: photolayra-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm test
+      - name: Install Chromium for real browser QA
+        run: npx playwright-core install chromium --with-deps
+      - name: Run editor and persistence E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(node --input-type=module -e 'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')"
+          npm run test:e2e
+      - name: Build Pages and same-origin Store mirror
+        run: bash scripts/build-web-targets.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photolayra-store-web
+          path: |
+            ${{ runner.temp }}/photolayra-output/PhotoLayra-store.zip
+            ${{ runner.temp }}/photolayra-output/PhotoLayra-store.zip.sha256
+            ${{ runner.temp }}/photolayra-output/store-manifest.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: ${{ runner.temp }}/photolayra-output/pages
+
+  deploy-pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      # Repository Settings → Pages → Source: GitHub Actions is required once.
+      - uses: actions/configure-pages@v5
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    # PR runs a private debug build for instrumentation; never uploads a public APK.
+    # Outside PRs an APK is built only with the explicit boolean dispatch flag.
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Install Android SDK from official archive
+        run: bash scripts/install-android-ci.sh
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck && npm test && npm run android:sync
+      - name: Assemble and inspect internal debug APK and instrumentation
+        run: bash scripts/verify-android-ci.sh
+      - name: Real AOSP runtime smoke (mandatory)
+        run: REQUIRE_ANDROID_RUNTIME=1 bash scripts/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photolayra-android-qa-logs
+          path: |
+            ${{ runner.temp }}/lumaplexa-emulator.log
+            ${{ runner.temp }}/lumaplexa-instrumentation.log
+            ${{ runner.temp }}/lumaplexa-logcat.log
+            ${{ runner.temp }}/lumaplexa-native-failure.png
+          retention-days: 3
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true
+        with:
+          name: photolayra-beta-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  publish-beta:
+    # No release on push or PR. Explicit opt-in, main exact commit, both QA jobs green.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_apk == true
+    needs: [web, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: photolayra-beta-apk
+          path: release-input/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: photolayra-store-web
+          path: release-input/web
+      - name: Publish immutable beta assets and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_APK: 'true'
+        run: bash scripts/publish-beta.sh

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {rasterMime,headerSize} from '../src/app/core/raster.ts';
+const image=new Uint8Array(readFileSync('marketing/fixtures/large-alpha.png'));
+test('PNG signature and header return native dimensions without downscaling',()=>{assert.equal(rasterMime(image),'image/png');assert.deepEqual(headerSize(image,'image/png'),{width:4000,height:3000});});
+test('truncated PNG and animation metadata are rejected before bitmap decode',()=>{assert.throws(()=>headerSize(image.slice(0,40),'image/png'),/PNG incompleto/);const fake=Buffer.from(image);fake.write('acTL',37);assert.throws(()=>headerSize(new Uint8Array(fake),'image/png'),/animadas/);assert.equal(rasterMime(new TextEncoder().encode('<svg onload="alert(1)"/>')),null);});

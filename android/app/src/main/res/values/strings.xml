@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PhotoLayra</string>
+    <string name="title_activity_main">PhotoLayra</string>
+    <string name="package_name">dev.osmanjimenez.lumaplexa</string>
+    <string name="custom_url_scheme">dev.osmanjimenez.lumaplexa</string>
+</resources>
