@@ -136,15 +136,20 @@ public class PhotoFilesPlugin extends Plugin {
         catch (Exception e) { call.reject("Selección no válida.", "INVALID_SELECTION"); }
     }
 
+    static boolean supportsExport(String name, String mime) {
+        return ("image/png".equals(mime) && name.endsWith(".png")) ||
+               ("image/jpeg".equals(mime) && name.endsWith(".jpg")) ||
+               ("image/webp".equals(mime) && name.endsWith(".webp")) ||
+               ("application/json".equals(mime) && name.endsWith(".json"));
+    }
+
     private File cachedExport(PluginCall call) throws Exception {
         String path = call.getString("path", "");
         String name = call.getString("filename", "");
         String mime = call.getString("mime", "");
         if (!name.matches("[A-Za-z0-9_ .-]{1,90}") || name.startsWith(".")
             || !path.matches("lumaplexa-[0-9]{10,17}-[A-Za-z0-9_ .-]{1,90}") || !path.endsWith("-" + name)
-            || !(("image/png".equals(mime) && name.endsWith(".png")) ||
-                 ("image/jpeg".equals(mime) && name.endsWith(".jpg")) ||
-                 ("application/json".equals(mime) && name.endsWith(".json"))))
+            || !supportsExport(name, mime))
             throw new IllegalArgumentException("invalid export");
         File file = new File(getContext().getCacheDir(), path);
         if (!file.isFile() || file.length() < 1 || file.length() > MAX_EXPORT ||

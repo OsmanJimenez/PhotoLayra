@@ -1,7 +1,8 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import {Filesystem,Directory} from '@capacitor/filesystem';
 import {Share} from '@capacitor/share';
-export function cleanFilename(name:string){return name.normalize('NFKD').replace(/[^\w .-]/g,'').trim().replace(/^[.]+/,'').slice(0,70)||'lumaplexa';}
+import {safeExportFilename} from './export-format';
+export {cleanFilename} from './export-format';
 export function bytesToBase64(bytes:Uint8Array){let ascii='';for(let i=0;i<bytes.length;i+=8192)ascii+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(ascii);}
 export function base64ToBlob(encoded:string,mime:string,expected:number):Blob{
  if(typeof encoded!=='string'||encoded.length!==4*Math.ceil(expected/3)||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw Error('Datos de imagen no válidos.');
@@ -36,8 +37,7 @@ export type SaveDestination='save'|'share';
 export type SaveOutcome='download'|'share'|'gallery'|'document'|'cancelled';
 export async function saveFile(blob:Blob,name:string,destination:SaveDestination='save'):Promise<SaveOutcome>{
  // Preserve the extension even when project names exceed the export name limit.
- const ext=/\.(?:lumaplexa\.json|png|jpg)$/.exec(name)?.[0]??'';
- const filename=cleanFilename(name.slice(0,ext? -ext.length:undefined))+ext;
+ const filename=safeExportFilename(name);
  if(!Capacitor.isNativePlatform()){
   const uri=URL.createObjectURL(blob),a=document.createElement('a');a.href=uri;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(uri),60000);return 'download';
  }

@@ -281,7 +281,7 @@ public class BundledAppTest {
         }finally{sample.recycle();}
         ContentValues published=new ContentValues();published.put(MediaStore.MediaColumns.IS_PENDING,0);
         assertEquals(1,resolver.update(source,published,null,null));
-        Uri exported=null;
+        Uri exported=null,exportedWebp=null;
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             waitFor(scenario,"location.origin==='https://localhost' && !!document.querySelector('.quick-photo')");
             // Confirm optional first launch can be skipped and stays skipped on recreation.
@@ -316,7 +316,7 @@ public class BundledAppTest {
             while(SystemClock.elapsedRealtime()<deadline&&exported==null) {
                 try(var cursor=resolver.query(collection,new String[]{MediaStore.MediaColumns._ID},
                     MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.DISPLAY_NAME+" LIKE ? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
-                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-export%"} ,null)) {
+                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-export%.png"} ,null)) {
                     if(cursor!=null&&cursor.moveToFirst())exported=android.content.ContentUris.withAppendedId(collection,cursor.getLong(0));
                 }
                 if(exported==null)SystemClock.sleep(400);
@@ -327,6 +327,28 @@ public class BundledAppTest {
                 assertNotNull(png);assertEquals(64,png.getWidth());assertEquals(64,png.getHeight());
                 assertEquals("Soft alpha must survive native save",128,android.graphics.Color.alpha(png.getPixel(32,32)));
                 png.recycle();
+            }
+            // The same composition must also export a real WebP preserving alpha.
+            click(scenario,"lm-sheet [aria-label='Formato WebP']");
+            waitFor(scenario,"document.querySelector('lm-sheet')?.innerText.includes('Guardar WebP')&&!document.querySelector('lm-sheet .primary').disabled");
+            click(scenario,"lm-sheet .primary");
+            deadline=SystemClock.elapsedRealtime()+24000;
+            while(SystemClock.elapsedRealtime()<deadline&&exportedWebp==null) {
+                try(var cursor=resolver.query(collection,new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.RELATIVE_PATH+"=? AND "+MediaStore.MediaColumns.DISPLAY_NAME+" LIKE ? AND "+MediaStore.MediaColumns.MIME_TYPE+"=? AND "+MediaStore.MediaColumns.IS_PENDING+"=0",
+                    new String[]{Environment.DIRECTORY_PICTURES+"/PhotoLayra/","QA-native-export%.webp","image/webp"},null)) {
+                    if(cursor!=null&&cursor.moveToFirst())exportedWebp=android.content.ContentUris.withAppendedId(collection,cursor.getLong(0));
+                }
+                if(exportedWebp==null)SystemClock.sleep(400);
+            }
+            assertNotNull("WebP must be published to MediaStore with correct MIME",exportedWebp);
+            assertEquals("image/webp",resolver.getType(exportedWebp));
+            try(InputStream input=resolver.openInputStream(exportedWebp)) {
+                assertNotNull(input);
+                Bitmap webp=BitmapFactory.decodeStream(input);
+                assertNotNull(webp);assertEquals(64,webp.getWidth());assertEquals(64,webp.getHeight());
+                assertEquals("Soft alpha must survive WebP save",128,android.graphics.Color.alpha(webp.getPixel(32,32)));
+                webp.recycle();
             }
             // A backup export uses the real system document selector and cancel is safe.
             click(scenario,"lm-sheet .backup button");
@@ -352,6 +374,7 @@ public class BundledAppTest {
             assertTrustedTap(scenario,"lm-sheet [sheet-footer] button.secondary.full");
         } finally {
             if(exported!=null)resolver.delete(exported,null,null);
+            if(exportedWebp!=null)resolver.delete(exportedWebp,null,null);
             resolver.delete(source,null,null);
         }
     }

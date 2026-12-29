@@ -33,3 +33,6 @@ La foto es el centro: abrir desde Home recibe mayor jerarquía que importar resp
 
 ## 1.3 · Selector de herramientas PhotoLayra
 Nombre visible elegido por propietario, marca gráfica original conserva capas; catálogo visual 3 columnas, iconos lineales originales de 32 px, tiles de 83 px (cada target supera 48 px) y secciones legibles en 320/390. Se evita la cuadrícula de tarjetas de descripción larga; se destaca la capa activa y las herramientas disponibles. Balance de blancos y giro abren contexto directamente; comparar antes/después, cancelar/aplicar, deshacer y gestos permanecen. Foco retorna a Herramientas o Estilos al salir, sin nuevo contexto de proyectos. No se añade un destino de perspectivas o pincel ficticio.
+
+## 1.5 · Exportación WebP
+Tres opciones de formato en una cuadrícula compacta, con nombre breve, semántica clara (PNG sin pérdida/alfa, JPEG compacto/opaco, WebP compacto/alfa) y targets de al menos 48 px. PNG sigue activo por defecto. Solo JPEG muestra relleno de transparencia; JPEG y WebP comparten control de calidad accesible con etiqueta específica. No cambia el flujo de exportación, el pie fijo, las dimensiones ni el tema. El texto de WebP explica cuándo usar PNG sin pérdida. El lienzo y el proyecto original no se modifican.

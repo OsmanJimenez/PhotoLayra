@@ -34,8 +34,8 @@ lm-stage{min-width:0;min-height:0;flex:1}
 .swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.swatches button{height:48px;min-width:0;border:1px solid var(--line);border-radius:8px}.swatches .chosen{outline:2px solid var(--primary);outline-offset:2px}
 .checker-swatch{width:21px;height:21px;border:1px solid #868a98;border-radius:4px;background:conic-gradient(#bfc1c9 25%,#f4f4f8 0 50%,#bfc1c9 0 75%,#f4f4f8 0) 0 0/12px 12px;flex:none}
 .field-error{font-size:13px;color:var(--danger);font-weight:650}
-.format-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.format-choice{display:grid;align-content:center;gap:5px;min-width:0;min-height:76px;padding:10px;border:1px solid var(--line);border-radius:11px;text-align:left;background:var(--surface);color:var(--text)}
+.format-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.format-choice{display:grid;align-content:center;gap:5px;min-width:0;min-height:76px;padding:8px;border:1px solid var(--line);border-radius:11px;text-align:left;background:var(--surface);color:var(--text)}
 .format-choice strong{font-size:17px}.format-choice small{font-size:12px}
 .format-choice.active{border-color:var(--primary)}.quality{width:100%;height:48px;appearance:none;-webkit-appearance:none;background:transparent;color:var(--primary);margin:0;cursor:pointer}
 .quality::-webkit-slider-runnable-track{height:6px;background:linear-gradient(to right,var(--primary) 0 var(--fill),var(--line) var(--fill) 100%);border-radius:6px}

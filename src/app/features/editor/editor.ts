@@ -3,6 +3,7 @@ import {ActivatedRoute,Router} from '@angular/router';
 import {AtralumeButton} from '@osmanjimenez/atralume/button';
 import {Store} from '../../core/store';
 import {isAndroidFileAccess,pickImage,type SaveDestination} from '../../core/files';
+import type {ExportFormat} from '../../core/export-format';
 import {Icon} from '../../shared/icon';
 import {Sheet} from '../../shared/sheet';
 import {LIMITS,validateColor,validateCanvasSize,validateExportSize,PHOTO_DEFAULTS,PHOTO_PRESETS,photoBounds,patchPhoto,photoDefaults,normalizeRotation,type PhotoKey,type PhotoEdits} from '../../domain/index';
@@ -50,7 +51,7 @@ export class Editor implements OnInit,OnDestroy{
   readonly sheet=signal<Panel>(null);readonly panMode=signal(false);readonly previewOnly=signal(false);readonly snapping=signal(true);
   readonly canvasWidth=signal(1080);readonly canvasHeight=signal(1080);readonly canvasBackground=signal<string|null>(null);
   readonly exportWidth=signal(1080);readonly exportHeight=signal(1080);readonly exportAspect=signal(true);
-  readonly format=signal<'png'|'jpeg'>('png');readonly matte=signal('#FFFFFF');readonly quality=signal(92);readonly draftName=signal('');
+  readonly format=signal<ExportFormat>('png');readonly matte=signal('#FFFFFF');readonly quality=signal(92);readonly draftName=signal('');
   readonly canvasValid=computed(()=>this.validSize(this.canvasWidth(),this.canvasHeight(),false));
   readonly exportValid=computed(()=>this.validSize(this.exportWidth(),this.exportHeight(),true));
   readonly palette=['#FFFFFF','#171923','#FFDD9C','#71BFA3','#A69AFF','#B5D8F0'];
