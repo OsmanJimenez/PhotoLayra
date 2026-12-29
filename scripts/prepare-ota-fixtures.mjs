@@ -21,7 +21,10 @@ const WEB_ROOT = path.join(ROOT, 'dist/lumaplexa/browser');
 const MAX_ZIP = 10 * 1024 * 1024;
 const MAX_TOTAL = 64 * 1024 * 1024;
 const MAX_FILES = 512;
+// Production publisher remains pinned to its previously reviewed native code.
 const NATIVE = 5;
+// Actual PR-only instrumentation targets the newly built 1.5.0 APK.
+const FIXTURE_NATIVE = 6;
 const APP_ID = 'dev.osmanjimenez.lumaplexa';
 const RELEASE = 'https://github.com/OsmanJimenez/PhotoLayra/releases/download';
 
@@ -95,7 +98,8 @@ function zipWeb(files) {
   if (zip.length+16>MAX_ZIP) throw new Error('Fixture compressed size too large');
   return zip;
 }
-function bundleFixture(zip, version, revision, commit, rsa, ec, now, validitySeconds=86400) {
+function bundleFixture(zip, version, revision, commit, rsa, ec, now, validitySeconds=86400, nativeBuild=NATIVE) {
+  if (nativeBuild!==NATIVE && nativeBuild!==FIXTURE_NATIVE) throw Error("Unreviewed native OTA target");
   const session=randomBytes(16), iv=randomBytes(16);
   const cipher=createCipheriv('aes-128-cbc',session,iv);
   const bytes=Buffer.concat([cipher.update(zip),cipher.final()]);
@@ -106,7 +110,7 @@ function bundleFixture(zip, version, revision, commit, rsa, ec, now, validitySec
   const tag='ota-v'+version+'-r'+revision+'-'+commit.slice(0,12);
   const payload=Buffer.from(JSON.stringify({
     protocol:1, applicationId:APP_ID, channel:'sideload', dataSchema:2, revision,
-    version, commit, nativeMin:NATIVE, nativeMax:NATIVE,
+    version, commit, nativeMin:nativeBuild, nativeMax:nativeBuild,
     issuedAt:now-10, expiresAt:now-10+validitySeconds, bytes:bytes.length,
     sha256:encryptedSha.toString('hex'), plainSha256:plainSha.toString('hex'), checksumV4,
     sessionKey, url:RELEASE+'/'+tag+'/PhotoLayra-ota-'+version+'-r'+revision+'.zip.enc',
@@ -138,8 +142,8 @@ function generate() {
   const ec=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
   const now=Math.floor(Date.now()/1000);
   fs.mkdirSync(FIXTURE_OUT,{recursive:true,mode:0o700});
-  for (const [name,zip,version,revision] of [['good',good,'1.4.1',1],['bad',bad,'1.4.2',2]]) {
-    const fixture=bundleFixture(zip,version,revision,process.env.GITHUB_SHA,rsa,ec,now);
+  for (const [name,zip,version,revision] of [['good',good,'1.5.1',1],['bad',bad,'1.5.2',2]]) {
+    const fixture=bundleFixture(zip,version,revision,process.env.GITHUB_SHA,rsa,ec,now,86400,FIXTURE_NATIVE);
     fs.writeFileSync(path.join(FIXTURE_OUT,name+'-manifest.json'),fixture.envelope,{mode:0o600});
     fs.writeFileSync(path.join(FIXTURE_OUT,name+'.zip.enc'),fixture.bytes,{mode:0o600});
   }

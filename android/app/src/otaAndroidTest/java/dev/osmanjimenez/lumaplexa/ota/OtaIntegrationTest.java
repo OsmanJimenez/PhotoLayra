@@ -214,8 +214,8 @@ public class OtaIntegrationTest {
             status(s);assertEquals("true",eval(s,"window.__otaStatus.revision===1&&window.__otaStatus.pending&&!window.__otaStatus.activationRequested&&!document.querySelector('meta[name=photolayra-ota-fixture]')"));
             tap(s,"[data-ota-activate]");
             waitFor(s,"document.querySelector('meta[name=photolayra-ota-fixture]')?.content==='good'&&location.origin==='https://localhost'&&!!document.querySelector('lm-gallery h1,lm-settings h1')");
-            inspectCurrent(s,"1.4.1");
-            goSettings(s);waitFor(s,"document.body.innerText.includes(\'Versión web 1.4.1\')&&document.body.innerText.includes(\'Android 1.4.0\')");
+            inspectCurrent(s,"1.5.1");
+            goSettings(s);waitFor(s,"document.body.innerText.includes(\'Versión web 1.5.1\')&&document.body.innerText.includes(\'Android 1.5.0\')");
             goGallery(s);
             waitFor(s,"Array.from(document.querySelectorAll('.open-project')).some(e=>e.innerText.includes('"+NAME+"'))");
             tap(s,".open-project[aria-label='Abrir "+NAME+"']");
@@ -231,7 +231,7 @@ public class OtaIntegrationTest {
             // Bad signed fixture intentionally calls no notifyAppReady. Capgo must
             // actually roll back to the previously successful good local bundle.
             waitFor(s,"document.querySelector('meta[name=photolayra-ota-fixture]')?.content==='good'&&!!document.querySelector('lm-gallery h1,lm-settings h1')&&location.origin==='https://localhost'");
-            inspectCurrent(s,"1.4.1");
+            inspectCurrent(s,"1.5.1");
             goGallery(s);waitFor(s,"Array.from(document.querySelectorAll('.open-project')).filter(e=>e.innerText.includes('"+NAME+"')).length>=2");
             goSettings(s);connectFixture(s,server);status(s);
             assertEquals("true",eval(s,"window.__otaStatus.revision===2&&!window.__otaStatus.pending"));
