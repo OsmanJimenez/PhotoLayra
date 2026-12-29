@@ -1,11 +1,14 @@
 import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
-import {assertDispatch,payloadProof,assertBytes,assertPublishEvidence,sha,assertFixtureEnv} from '../toolkit/owner-apk/contract.mjs';
+import fs from 'node:fs';
+import {assertDispatch,payloadProof,assertBytes,assertPublishEvidence,sha,assertFixtureEnv,product} from '../toolkit/owner-apk/contract.mjs';
 const repo='OsmanJimenez/Markora',commit='a'.repeat(40),hash='b'.repeat(64),cert='c'.repeat(64);
 const env={GITHUB_REPOSITORY:repo,GITHUB_ACTIONS:'true',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/main',PUBLISH_APK:'true',ANDROID_STABLE_BETA_ENABLED:'true',ANDROID_LEGACY_MIGRATION_ACK:'true',ANDROID_SIGNING_CERT_SHA256:cert,GITHUB_SHA:commit};
 const b=Buffer.from('synthetic'),part={sha256:sha(b),bytes:b.length};
 const plan={repository:repo,commit,tree:'d'.repeat(40),runId:1,attempt:1,artifactId:2,artifactSha256:hash,app:part,instrumentation:part,ota:{enabled:false,channel:'disabled',protocol:null,dataSchema:null,rsaPublicSha256:null,manifestPublicSha256:null},fixture:false};
 describe('owner APK fail closed',()=>{
+ it('PhotoLayra registry equals exact native and package versions',()=>{const p=product('OsmanJimenez/PhotoLayra');const gradle=fs.readFileSync(new URL('../android/app/build.gradle',import.meta.url),'utf8');const pkg=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8'));assert.equal(p.version,pkg.version);assert.equal(p.code,Number(/versionCode +([0-9]+)/.exec(gradle)?.[1]));assert.equal(p.version,/versionName +["']([^"']+)["']/.exec(gradle)?.[1]);assert.equal(p.schema,2);assert.equal(p.legacyCode,4)});
+
  it('fixture restricted to real CI PR context and no owner credentials',()=>{const e={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'OsmanJimenez/PhotoLayra',GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/8/merge'};assert.doesNotThrow(()=>assertFixtureEnv(e));for(const bad of [{GITHUB_ACTIONS:'false'},{GITHUB_EVENT_NAME:'workflow_dispatch'},{GITHUB_REF:'refs/heads/main'},{PUBLISH_APK:'true'},{ANDROID_KEYSTORE_BASE64:'not-a-real-key'}])assert.throws(()=>assertFixtureEnv({...e,...bad}));});
  it('explicit main dispatch only; pending product denied',()=>{assert.equal(assertDispatch(env).code,2);for(const invalid of [{GITHUB_EVENT_NAME:'push'},{GITHUB_REF:'refs/heads/feature'},{PUBLISH_APK:'false'},{ANDROID_LEGACY_MIGRATION_ACK:'false'},{GITHUB_REPOSITORY:'OsmanJimenez/Ritvena'}])assert.throws(()=>assertDispatch({...env,...invalid}))});
  it('candidate hash, exact identity and fixture denied',()=>{assert.equal(payloadProof(plan,hash,repo,commit).id,'dev.osmanjimenez.markora');assert.throws(()=>payloadProof({...plan,fixture:true},hash,repo,commit));assert.throws(()=>payloadProof({...plan,ota:{...plan.ota,enabled:true}},hash,repo,commit));assert.throws(()=>assertBytes(Buffer.from('changed'),part));assert.doesNotThrow(()=>assertBytes(b,part))});

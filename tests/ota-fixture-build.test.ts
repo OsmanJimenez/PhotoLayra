@@ -68,15 +68,18 @@ test('fixture ZIP validates bounds, AES/Capgo V4 and P-256 wire manifest',()=>{
   assert.equal(zip.readUInt32LE(zip.length-22),0x06054b50);
   const {rsa,ec}=otaKeys();
   const commit='1234567890abcdef1234567890abcdef12345678';
-  const {bytes,envelope}=bundleFixture(zip,'1.4.1',1,commit,rsa,ec,1800000000);
+  const {bytes,envelope}=bundleFixture(zip,'1.5.1',1,commit,rsa,ec,1800000000,86400,6);
+  const old=JSON.parse(Buffer.from(JSON.parse(bundleFixture(zip,'1.4.1',1,commit,rsa,ec,1800000000).envelope).payload,'base64url').toString());
+  assert.equal(old.nativeMin,5);assert.equal(old.nativeMax,5);
+  assert.throws(()=>bundleFixture(zip,'1.5.1',1,commit,rsa,ec,1800000000,86400,7));
   const json=JSON.parse(envelope), payload=Buffer.from(json.payload,'base64url'), m=JSON.parse(payload.toString());
   assert(verify('sha256',payload,ec.publicKey,Buffer.from(json.signature,'base64url')));
-  assert.equal(m.nativeMin,5);assert.equal(m.nativeMax,5);assert.equal(m.revision,1);
+  assert.equal(m.nativeMin,6);assert.equal(m.nativeMax,6);assert.equal(m.revision,1);
   assert.equal(m.bytes,bytes.length);assert.equal(bytes.length%16,0);
   assert.equal(m.sha256,createHash('sha256').update(bytes).digest('hex'));
   assert.equal(m.plainSha256,createHash('sha256').update(zip).digest('hex'));
   assert.equal(m.checksumV4.length,512);assert.equal(m.sessionKey.length,369);
-  assert.equal(m.url,'https://github.com/OsmanJimenez/PhotoLayra/releases/download/ota-v1.4.1-r1-1234567890ab/PhotoLayra-ota-1.4.1-r1.zip.enc');
+  assert.equal(m.url,'https://github.com/OsmanJimenez/PhotoLayra/releases/download/ota-v1.5.1-r1-1234567890ab/PhotoLayra-ota-1.5.1-r1.zip.enc');
 });
 
 test('fixture generator refuses invocation outside PR CI',()=>{

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 const freeze=Object.freeze;
 const products=freeze({
- 'OsmanJimenez/PhotoLayra':freeze({name:'PhotoLayra',id:'dev.osmanjimenez.lumaplexa',version:'1.4.0',code:5,schema:2,origin:'https://localhost',legacyCode:4,legacyCert:'5a68aa6fb65cef1a67ee40f7184cd46a7543b9daba4ee399677638387b2be346',runtimeVerified:true}),
+ 'OsmanJimenez/PhotoLayra':freeze({name:'PhotoLayra',id:'dev.osmanjimenez.lumaplexa',version:'1.5.0',code:6,schema:2,origin:'https://localhost',legacyCode:4,legacyCert:'5a68aa6fb65cef1a67ee40f7184cd46a7543b9daba4ee399677638387b2be346',runtimeVerified:true}),
  'OsmanJimenez/Markora':freeze({name:'Markora',id:'dev.osmanjimenez.markora',version:'0.1.0',code:2,schema:1,origin:'https://localhost',legacyCode:1,legacyCert:'917990d9553ac7ab5c6734cd677cf7c688dc3b1a73f47180f74daa664efb100c',runtimeVerified:true}),
  'OsmanJimenez/Ritvena':freeze({name:'Ritvena',id:'dev.osmanjimenez.ritvena',version:'0.1.0',code:2,schema:1,origin:'https://localhost',legacyCode:1,legacyCert:'38df8f2d97401ad8864e69b92560a6f54555498e3fb032aaf3588e02f3b0cf44',runtimeVerified:false})
 });

@@ -6,6 +6,15 @@ import java.io.IOException;
 import org.junit.Test;
 
 public class PhotoFilesPluginTest {
+    @Test public void onlyMatchingExportFormats() {
+        assertTrue(PhotoFilesPlugin.supportsExport("photo.webp","image/webp"));
+        assertTrue(PhotoFilesPlugin.supportsExport("photo.png","image/png"));
+        assertTrue(PhotoFilesPlugin.supportsExport("photo.jpg","image/jpeg"));
+        assertTrue(PhotoFilesPlugin.supportsExport("project.lumaplexa.json","application/json"));
+        assertFalse(PhotoFilesPlugin.supportsExport("photo.png","image/webp"));
+        assertFalse(PhotoFilesPlugin.supportsExport("photo.webp","image/png"));
+        assertFalse(PhotoFilesPlugin.supportsExport("photo.webp","application/octet-stream"));
+    }
     @Test public void boundedCopyPreservesBytes() throws Exception {
         byte[] bytes = new byte[65771];
         for(int i=0;i<bytes.length;i++)bytes[i]=(byte)i;

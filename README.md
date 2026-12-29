@@ -1,5 +1,5 @@
 # PhotoLayra
-Editor de composición, capas y transparencia. Trabaja localmente con PNG/JPEG/WebP, texto, formas y controles precisos. Exporta imagen en PNG con alfa o JPEG con fondo explícito, o copia editable. Sin backend, cuentas, anuncios ni red de producto.
+Editor de composición, capas y transparencia. Trabaja localmente con PNG/JPEG/WebP, texto, formas y controles precisos. Exporta imagen en PNG con alfa, WebP con transparencia y calidad ajustable, JPEG con fondo explícito o copia editable. Sin backend, cuentas, anuncios ni red de producto.
 
 **1.1 — Precisión:** seis anclajes al rectángulo del lienzo, incluidos giros y volteos, y mango circular de giro libre en el lienzo con snap angular opcional de 15° (tolerancia 3°). El inspector conserva controles numéricos. En teclado, [ y ] giran 1°; con Mayús, 15°. Un gesto confirmado es una entrada de Undo; cancelarlo no cambia el proyecto.
 
@@ -55,3 +55,6 @@ No desinstales una beta firmada con clave distinta sin guardar y verificar antes
 El build Android ordinario y la web no activan OTA ni piden acceso a Internet. Existe variante nativa opcional y manual, con manifiesto firmado y bundle cifrado; se valida y prepara localmente, no se aplica al descargar, requiere reinicio explícito con cambios guardados, y vuelve a última versión sana si no arranca. La publicación real requiere [firma del propietario](docs/android-owner-signing.md), [anclas y activación OTA](docs/ota-owner-activation.md). Ver [contrato criptográfico](docs/ota-signed-manifest-contract.md) y [rollout](docs/ota-rollout.md). Las claves de QA son solo efímeras de CI, los APKs fixture no salen del runner.
 
 La publicación OTA real se inicia únicamente con el flag manual `publish_ota=true` y [publisher owner protegido](docs/owner-ota-publication.md); la rama Android solo QA privada. El [toolkit reutilizable](docs/ota-toolkit-consumer.md) materializa fuentes piloto inmutables por SHA en otros productos sin duplicar lógica ni activar OTA por defecto.
+
+### 1.5 · Exportación WebP
+En Exportar, elige PNG sin pérdida, JPEG de fondo opaco o WebP con transparencia y calidad ajustable. WebP comprime los píxeles RGB; si necesitas mantenerlos sin pérdida, usa PNG. El motor verifica MIME y cabecera y no guarda un PNG con extensión WebP si el dispositivo no soporta el encoder. El guardado Android conserva la extensión y usa MediaStore o el selector de documentos existente; no añade permisos ni cambia proyectos, esquema o copia editable. No se publica una nueva APK hasta firma compatible y QA exacta.

@@ -166,8 +166,9 @@
     <lm-sheet title="Exportar composición" (closed)="closeSheet()">
       <div class="stack">
         <div class="format-grid" role="group" aria-label="Formato de imagen">
-          <button type="button" class="format-choice" [class.active]="format()==='png'" [attr.aria-pressed]="format()==='png'" [disabled]="store.busy()" (click)="format.set('png')"><strong>PNG</strong><small>Sin pérdida · conserva alfa</small></button>
-          <button type="button" class="format-choice" [class.active]="format()==='jpeg'" [attr.aria-pressed]="format()==='jpeg'" [disabled]="store.busy()" (click)="format.set('jpeg')"><strong>JPEG</strong><small>Archivo compacto · fondo opaco</small></button>
+          <button type="button" class="format-choice" [class.active]="format()==='png'" [attr.aria-pressed]="format()==='png'" [disabled]="store.busy()" (click)="format.set('png')"><strong>PNG</strong><small>Sin pérdida · alfa</small></button>
+          <button type="button" class="format-choice" [class.active]="format()==='jpeg'" [attr.aria-pressed]="format()==='jpeg'" [disabled]="store.busy()" (click)="format.set('jpeg')"><strong>JPEG</strong><small>Compacto · opaco</small></button>
+          <button type="button" class="format-choice" aria-label="Formato WebP" [class.active]="format()==='webp'" [attr.aria-pressed]="format()==='webp'" [disabled]="store.busy()" (click)="format.set('webp')"><strong>WebP</strong><small>Compacto · alfa</small></button>
         </div>
         <h3>Tamaño de salida</h3>
         <div class="sheet-row three">
@@ -182,19 +183,21 @@
         <button type="button" class="secondary full" [class.active]="exportAspect()" [attr.aria-pressed]="exportAspect()" [disabled]="store.busy()" (click)="toggleExportAspect()"><lm-icon [name]="exportAspect()?'lock':'unlock'"/> Mantener proporción</button>
         @if(!exportAspect()){<p class="notice">Un tamaño con proporción distinta puede deformar la imagen.</p>}
         @if(!exportValid()){<p class="field-error" role="alert">Límite de salida: 8192 px por lado y 20 megapíxeles.</p>}
+        @if(format()!=='png'){
+          <div class="row-between"><h3>Calidad {{format()==='webp'?'WebP':'JPEG'}}</h3><strong>{{quality()}}%</strong></div><input class="quality" type="range" min="40" max="100" step="1" [attr.aria-label]="format()==='webp'?'Calidad WebP':'Calidad JPEG'" [value]="quality()" [style.--fill]="((quality()-40)/60*100)+'%'" [disabled]="store.busy()" (input)="updateQuality($event)"/>
+        }
         @if(format()==='jpeg'){
-          <div class="row-between"><h3>Calidad JPEG</h3><strong>{{quality()}}%</strong></div><input class="quality" type="range" min="40" max="100" step="1" aria-label="Calidad JPEG" [value]="quality()" [style.--fill]="((quality()-40)/60*100)+'%'" [disabled]="store.busy()" (input)="updateQuality($event)"/>
           @if(store.project()?.background===null){
             <h3>Fondo para JPEG</h3><p class="muted">JPEG no admite transparencia. Los espacios transparentes se rellenarán con este color.</p>
             <div class="swatches" role="group" aria-label="Fondo JPEG">@for(c of palette;track c){<button type="button" [style.background]="c" [class.chosen]="matte()===c" [attr.aria-label]="'Relleno JPEG '+c" [attr.aria-pressed]="matte()===c" [disabled]="store.busy()" (click)="matte.set(c)"></button>}</div>
             <label class="label">Color personalizado<input class="input" type="text" maxlength="7" aria-label="Color hexadecimal de fondo JPEG" [value]="matte()" [disabled]="store.busy()" (change)="color('matte',$event)" (keydown.enter)="blur($event)"/></label>
           }@else{<p class="notice">Se conservará el fondo sólido del lienzo.</p>}
-        }@else if(store.project()?.background===null){<p class="notice">PNG conservará las zonas transparentes de tu composición.</p>}
+        }@else if(format()==='webp'){<p class="notice">WebP conserva la transparencia y comprime la imagen. Elige PNG si necesitas conservar los píxeles sin pérdida.</p>}@else if(store.project()?.background===null){<p class="notice">PNG conservará las zonas transparentes de tu composición.</p>}
         <div class="backup"><h3>Guardar como proyecto editable</h3><p class="muted">Conserva todas las capas y las imágenes originales en un archivo para volver a editar o trasladar la composición.</p><button type="button" class="secondary full" [disabled]="store.busy()" (click)="backup()"><lm-icon name="folder"/> Exportar copia de proyecto</button></div>
       </div>
     @if(nativeFiles){<p class="notice">Guarda en la galería (Android 10 o superior) o elige una ubicación del sistema. Compartir abre otra aplicación; no concede acceso general a tus fotos.</p>}
     <div sheet-footer><div class="stack">
-      <button atrButton size="large" type="button" class="primary full" [loading]="store.busy()" [disabled]="!exportValid()||store.busy()" (click)="saveImage()"><lm-icon name="export"/> {{nativeFiles?'Guardar':'Exportar'}} {{format()==='png'?'PNG':'JPEG'}}</button>
+      <button atrButton size="large" type="button" class="primary full" [loading]="store.busy()" [disabled]="!exportValid()||store.busy()" (click)="saveImage()"><lm-icon name="export"/> {{nativeFiles?'Guardar':'Exportar'}} {{format()==='png'?'PNG':format()==='webp'?'WebP':'JPEG'}}</button>
       @if(nativeFiles){<button type="button" class="secondary full" [disabled]="!exportValid()||store.busy()" (click)="saveImage('share')">Compartir imagen</button>}
     </div></div>
     </lm-sheet>
