@@ -30,16 +30,24 @@ try{
  await p.goto(url);await p.getByRole('heading',{name:'Proyectos'}).waitFor();await fit(p,'empty gallery');await p.locator('lm-gallery input[type=file]').first().setInputFiles({name:'bad.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')});await p.getByText(/Solo admitimos|archivo vacío/i).waitFor();assert.equal(await p.locator('.project-card').count(),0);await p.getByRole('button',{name:'Cerrar aviso'}).click();
  await load(p,'marketing/fixtures/large-alpha.png','Alta resolución.png');await p.locator('.status-size').filter({hasText:'4000 × 3000 px'}).waitFor();await click(p,'Exportar');const [png]=await Promise.all([p.waitForEvent('download'),p.getByRole('dialog').getByRole('button',{name:'Exportar PNG',exact:true}).click()]);const file=readFileSync(await png.path());assert.equal(file.readUInt32BE(16),4000);assert.equal(file.readUInt32BE(20),3000);
  const data=await p.evaluate(async(bytes)=>{const b=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'})),c=document.createElement('canvas');c.width=2;c.height=2;const ctx=c.getContext('2d');ctx.drawImage(b,0,0,2,2,0,0,2,2);b.close();return [...ctx.getImageData(1,1,1,1).data]},[...file]);assert.equal(data[3],0); // actual preserved transparency from source
- const d=p.getByRole('dialog');if(await d.isVisible())await d.getByRole('button',{name:'Cerrar'}).click();
+ const d=p.getByRole('dialog');if(await d.isVisible())await d.getByRole('button',{name:'Cerrar',exact:true}).click();
  await p.getByRole('button',{name:'Exportar',exact:true}).click();
  await d.getByRole('button',{name:'50%',exact:true}).click();
  // Resampling can blend edge alpha. Compare WebP against actual PNG at the same size, not the original pixel.
  const [halfPng]=await Promise.all([p.waitForEvent('download'),d.getByRole('button',{name:'Exportar PNG',exact:true}).click()]);
  const halfPngBytes=readFileSync(await halfPng.path());
+ // Keep the successful export notice visible: it must not cover any next action.
+ const inSheetNotice=d.getByRole('status').filter({hasText:'Imagen exportada.'});
+ await inSheetNotice.waitFor();
+ assert.equal(await p.locator('lm-root > .snackbar').isVisible(),false);
+ await d.getByRole('button',{name:'Formato WebP',exact:true}).click();
+ await d.getByRole('button',{name:'Exportar WebP',exact:true}).click({trial:true});
+ assert.equal(await inSheetNotice.isVisible(),true);
+ console.log('PASS modal status is in flow, next export remains tappable before dismiss');
+
  const sample=async(bytes,mime)=>p.evaluate(async({bytes,mime})=>{const b=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:mime}));const c=document.createElement('canvas');c.width=2;c.height=2;const ctx=c.getContext('2d');ctx.drawImage(b,0,0,2,2,0,0,2,2);const data={width:b.width,height:b.height,alpha:ctx.getImageData(0,0,1,1).data[3],opaque:ctx.getImageData(1,1,1,1).data[3]};b.close();return data;},{bytes:[...bytes],mime});
  const pngHalfResult=await sample(halfPngBytes,'image/png');
  assert.equal(pngHalfResult.width,2000);assert.equal(pngHalfResult.height,1500);assert.ok(pngHalfResult.alpha<255);assert.equal(pngHalfResult.opaque,255);
- await d.getByRole('button',{name:'Formato WebP',exact:true}).click();
  await d.getByRole('slider',{name:'Calidad WebP'}).fill('80');
  assert.equal(await d.getByRole('slider',{name:'Calidad WebP'}).inputValue(),'80');
  assert.equal(await d.getByRole('group',{name:'Fondo JPEG'}).count(),0);
@@ -49,9 +57,9 @@ try{
  const webpResult=await sample(webpBytes,'image/webp');
  assert.deepEqual(webpResult,pngHalfResult,'WebP preserves resized alpha exactly as PNG');
  console.log('PASS real WebP format, quality, dimensions and transparency',webpResult);
- if(await d.isVisible())await d.getByRole('button',{name:'Cerrar'}).click();
+ if(await d.isVisible())await d.getByRole('button',{name:'Cerrar',exact:true}).click();
  await p.getByRole('button',{name:'Exportar',exact:true}).click();const [backup]=await Promise.all([p.waitForEvent('download'),p.getByRole('button',{name:'Exportar copia de proyecto'}).click()]);const archive=readFileSync(await backup.path());const json=JSON.parse(archive.toString());assert.equal(json.manifest.project.width,4000);assert.equal(json.manifest.project.assets.length,1);
- if(await p.getByRole('dialog').isVisible())await p.getByRole('dialog').getByRole('button',{name:'Cerrar'}).click();await click(p,'Volver a proyectos');await p.getByRole('heading',{name:'Proyectos'}).waitFor();await p.locator('lm-gallery input[type=file]').nth(1).setInputFiles({name:'invalido.json',mimeType:'application/json',buffer:Buffer.from('{"invalid":true}')});await p.getByText(/Respaldo no válido/i).waitFor();assert.equal(await p.locator('.project-card').count(),1);await p.getByRole('button',{name:'Cerrar aviso'}).click();await p.locator('lm-gallery input[type=file]').nth(1).setInputFiles({name:'proyecto.lumaplexa.json',mimeType:'application/json',buffer:archive});await p.getByRole('button',{name:'Exportar',exact:true}).waitFor();await p.locator('.status-size').filter({hasText:'4000 × 3000 px'}).waitFor();await click(p,'Volver a proyectos');await p.getByRole('heading',{name:'Proyectos'}).waitFor();assert.equal(await p.locator('.project-card').count(),2);
+ if(await p.getByRole('dialog').isVisible())await p.getByRole('dialog').getByRole('button',{name:'Cerrar',exact:true}).click();await click(p,'Volver a proyectos');await p.getByRole('heading',{name:'Proyectos'}).waitFor();await p.locator('lm-gallery input[type=file]').nth(1).setInputFiles({name:'invalido.json',mimeType:'application/json',buffer:Buffer.from('{"invalid":true}')});await p.getByText(/Respaldo no válido/i).waitFor();assert.equal(await p.locator('.project-card').count(),1);await p.getByRole('button',{name:'Cerrar aviso'}).click();await p.locator('lm-gallery input[type=file]').nth(1).setInputFiles({name:'proyecto.lumaplexa.json',mimeType:'application/json',buffer:archive});await p.getByRole('button',{name:'Exportar',exact:true}).waitFor();await p.locator('.status-size').filter({hasText:'4000 × 3000 px'}).waitFor();await click(p,'Volver a proyectos');await p.getByRole('heading',{name:'Proyectos'}).waitFor();assert.equal(await p.locator('.project-card').count(),2);
  // Browser back must fully close memory; a deleted record must never resurrect via Forward.
  await p.getByRole('button',{name:'Abrir Alta resolución',exact:true}).click();await p.getByRole('button',{name:'Exportar',exact:true}).waitFor();await p.goBack();await p.getByRole('heading',{name:'Proyectos'}).waitFor();await p.getByRole('button',{name:'Opciones de Alta resolución',exact:true}).click();await p.getByRole('button',{name:'Eliminar proyecto',exact:true}).click();await p.getByRole('dialog',{name:'¿Eliminar proyecto?'}).getByRole('button',{name:'Eliminar proyecto',exact:true}).click();await p.getByText('Proyecto eliminado').waitFor();await p.goForward();await p.getByRole('heading',{name:'No pudimos abrir el proyecto'}).waitFor();await p.getByText('No encontramos el proyecto.').waitFor();// Recreate a genuine v1 backup with original blobs and legacy exact field shape.
  const legacy=JSON.parse(archive.toString());legacy.manifest.schemaVersion=1;legacy.manifest.project.schemaVersion=1;for(const l of legacy.manifest.project.layers)if(l.kind==='raster'){delete l.edits;delete l.blend;}
