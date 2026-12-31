@@ -1,0 +1,19 @@
+# PhotoLayra
+
+> Editor fotográfico y de composición por capas de Osman Jimenez para web y Android. Trabaja localmente con PNG, JPEG y WebP, texto, formas y transparencias, sin cuenta ni backend de archivos.
+
+PhotoLayra, antes Lumaplexa, conserva la ruta histórica del Store. Los proyectos e imágenes se almacenan en IndexedDB por origen; para trasladarlos entre sitios se debe exportar e importar una copia editable JSON. El historial de edición corresponde a la sesión.
+
+Permite mover, escalar, girar, voltear, ordenar, bloquear y ajustar la opacidad de capas. Ofrece ajustes no destructivos de luz y color, curvas, detalle, viñeta, luz selectiva, balance de blancos, estilos y modos de fusión. Exporta PNG con alfa, WebP con transparencia o JPEG con fondo explícito. No procesa SVG ni imágenes animadas; dispone de límites de memoria y resolución documentados. La publicación web no implica que exista una versión Android estable equivalente.
+
+## Aplicación y privacidad
+
+- [Editor web independiente](https://osmanjimenez.github.io/PhotoLayra/): composición y galería de proyectos locales.
+- [Política de privacidad](https://osmanjimenez.github.io/PhotoLayra/privacidad/): datos locales, permisos, diferencias de origen y actualización Android opcional.
+- [Editor en Store](https://store.osmanjimenez.dev/apps/lumaplexa/): ruta histórica, con almacenamiento independiente de GitHub Pages.
+
+## Documentación
+
+- [README](https://github.com/OsmanJimenez/PhotoLayra/blob/main/README.md): funciones por versión, formatos y respaldo editable.
+- [Alcance del producto](https://github.com/OsmanJimenez/PhotoLayra/blob/main/PRODUCT.md): funcionalidades y límites técnicos.
+- [Código fuente](https://github.com/OsmanJimenez/PhotoLayra): Angular, Capacitor y Atralume.
